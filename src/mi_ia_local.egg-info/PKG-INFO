@@ -1,0 +1,59 @@
+Metadata-Version: 2.4
+Name: mi-ia-local
+Version: 0.1.0
+Summary: Asistente de IA local personal con red neuronal PyTorch, RAG, herramientas, voz y Ollama
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi>=0.115.0
+Requires-Dist: uvicorn>=0.32.0
+Requires-Dist: httpx>=0.28.0
+Requires-Dist: pydantic>=2.10.0
+Requires-Dist: python-multipart>=0.0.18
+Requires-Dist: pypdf>=5.1.0
+Requires-Dist: numpy>=2.0.0
+Requires-Dist: torch>=2.5.0
+Requires-Dist: pyttsx3>=2.98
+Provides-Extra: voice
+Requires-Dist: faster-whisper>=1.1.0; extra == "voice"
+Requires-Dist: sounddevice>=0.5.1; extra == "voice"
+Requires-Dist: scipy>=1.14.0; extra == "voice"
+Provides-Extra: dev
+Requires-Dist: pytest>=8.3.0; extra == "dev"
+
+# Mi IA Local Personal
+
+Asistente de Inteligencia Artificial **100% local y privado** diseñado para funcionar en tu PC:
+
+- **Red Neuronal propia en PyTorch (`IntentNet`):** Entrenable desde la web o consola (usa CUDA si está disponible en tu GPU NVIDIA).
+- **Documentos privados (RAG):** Lee e indexa `.txt`, `.md`, `.pdf`, `.py`, `.csv` en SQLite.
+- **Memoria y herramientas locales:** Guarda notas persistentes e inspecciona tu equipo.
+- **Voz local:** Lectura en voz alta offline (`pyttsx3`) + transcripción local opcional con `faster-whisper`.
+- **LLM local con Ollama:** Conecta con modelos como `qwen2.5:7b` corriendo sin conexión a la nube.
+
+## Inicio rápido
+
+```powershell
+cd C:\Users\Christian\.gemini\antigravity\scratch\mi-ia-local
+.\.venv\Scripts\python.exe -m mi_ia_local.cli serve
+```
+
+Luego abre en tu navegador: `http://127.0.0.1:8000`
+
+### Instalar Ollama y modelos locales (opcional para chat LLM completo)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_ollama.ps1
+```
+
+### Comandos útiles
+
+```powershell
+# Diagnóstico del sistema, GPU, Ollama y red neuronal
+.\.venv\Scripts\python.exe -m mi_ia_local.cli doctor
+
+# Entrenar tu red neuronal PyTorch
+.\.venv\Scripts\python.exe -m mi_ia_local.cli train-nn --epochs 150
+
+# Chat por consola
+.\.venv\Scripts\python.exe -m mi_ia_local.cli chat
+```

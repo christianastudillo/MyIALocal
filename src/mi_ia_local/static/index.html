@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nathaly — AI Local</title>
+  <style>
+    :root {
+      --bg: #02050a;
+      --bg-glow: #051322;
+      --surface: rgba(7, 22, 36, 0.56);
+      --surface-2: rgba(11, 34, 54, 0.72);
+      --border: rgba(56, 217, 255, 0.18);
+      --border-strong: rgba(56, 217, 255, 0.45);
+      --text: #e6f7ff;
+      --muted: #6fa3bd;
+      --cyan: #38d9ff;
+      --cyan-bright: #7ce8ff;
+      --cyan-soft: rgba(56, 217, 255, 0.12);
+      --ok: #2ef2b8;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 18%, var(--bg-glow) 0%, var(--bg) 68%);
+      color: var(--text);
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    /* Top bar minimalista estilo HUD */
+    header {
+      height: 54px;
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: rgba(2, 7, 14, 0.8);
+      backdrop-filter: blur(12px);
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 14.5px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.5px solid var(--cyan);
+      display: grid;
+      place-items: center;
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--cyan-bright);
+      box-shadow: 0 0 12px rgba(56, 217, 255, 0.35);
+      flex-shrink: 0;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--warn);
+      box-shadow: 0 0 8px var(--warn);
+      flex-shrink: 0;
+    }
+    .status-dot.ok {
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+    .status-chip {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      text-transform: none;
+    }
+    nav {
+      display: flex;
+      gap: 2px;
+      background: rgba(5, 16, 28, 0.75);
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    nav::-webkit-scrollbar { display: none; }
+    .nav-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 999px;
+      padding: 5px 13px;
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .nav-btn:hover { color: var(--text); }
+    .nav-btn.active {
+      background: var(--cyan-soft);
+      color: var(--cyan-bright);
+      box-shadow: inset 0 0 0 1px rgba(56, 217, 255, 0.35);
+      font-weight: 500;
+    }
+
+    main {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .tab-panel {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+    .tab-panel.active { display: flex; }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 18px 16px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 217, 255, 0.25) transparent;
+    }
+    .chat-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Empty state minimalista con anillo AI de la imagen */
+    .empty-state {
+      text-align: center;
+      padding: 40px 16px 20px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .ai-orb {
+      width: 112px;
+      height: 112px;
+      position: relative;
+      display: grid;
+      place-items: center;
+      margin-bottom: 18px;
+    }
+    .ai-orb svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      animation: spinSlow 24s linear infinite;
+      filter: drop-shadow(0 0 10px rgba(56, 217, 255, 0.35));
+    }
+    .ai-orb span {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--cyan-bright);
+      text-shadow: 0 0 16px rgba(56, 217, 255, 0.55);
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .empty-state h2 {
+      color: var(--text);
+      font-size: 20px;
+      font-weight: 500;
+      margin: 0 0 6px;
+      letter-spacing: 0.02em;
+    }
+    .empty-state p { margin: 0 0 22px; font-size: 13px; color: var(--muted); }
+    .quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .chip-btn {
+      background: var(--surface);
+      color: var(--cyan-bright);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .chip-btn:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--cyan-soft);
+      box-shadow: 0 0 12px rgba(56, 217, 255, 0.16);
+    }
+    .chip-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Mensajes */
+    .msg-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .msg-wrap.user { align-items: flex-end; }
+    .msg-wrap.assistant { align-items: flex-start; }
+
+    .reply-ref {
+      font-size: 11px;
+      color: var(--muted);
+      padding-left: 2px;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .msg {
+      line-height: 1.62;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user {
+      max-width: 80%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      border-radius: 16px 16px 4px 16px;
+      color: var(--text);
+    }
+    .msg.assistant {
+      width: 100%;
+      color: var(--text);
+      padding: 2px;
+    }
+    .thinking {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--cyan-bright);
+      font-size: 13px;
+    }
+    .dots span {
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      margin-right: 3px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 6px var(--cyan);
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+    .dots span:nth-child(2) { animation-delay: 0.2s; }
+    .dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes pulse {
+      0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1.15); }
+    }
+
+    .msg-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .tag {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--cyan-bright);
+    }
+    .icon-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .icon-btn:hover { color: var(--cyan-bright); background: var(--cyan-soft); border-color: var(--border); }
+    .icon-btn.ok { color: var(--ok); }
+
+    .teach-drawer {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .teach-drawer select, .teach-drawer input {
+      background: rgba(2, 7, 14, 0.85);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 12px;
+    }
+    .teach-drawer input { flex: 1; min-width: 180px; }
+
+    /* Prompt bar estilo "Prompt: _ [Go]" de la imagen */
+    .composer-outer {
+      padding: 10px 18px 16px;
+      background: linear-gradient(to top, var(--bg) 78%, transparent);
+    }
+    .composer-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 6px 5px 16px;
+      transition: all 0.18s ease;
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
+    }
+    .composer-box:focus-within {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 18px rgba(56, 217, 255, 0.14);
+    }
+    .composer-box.locked { opacity: 0.65; }
+    .prompt-prefix {
+      font-size: 12px;
+      color: var(--cyan);
+      letter-spacing: 0.03em;
+      user-select: none;
+      opacity: 0.85;
+    }
+    .composer-box input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14px;
+      padding: 8px 0;
+      min-width: 0;
+    }
+    .composer-box input::placeholder { color: rgba(111, 163, 189, 0.6); }
+    .composer-box input:disabled { cursor: not-allowed; }
+    .composer-hint {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 7px;
+      padding: 0 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #0ea5e9, #38d9ff);
+      color: #02101a;
+      border: none;
+      border-radius: 999px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+      box-shadow: 0 0 14px rgba(56, 217, 255, 0.28);
+    }
+    button.primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      box-shadow: 0 0 18px rgba(56, 217, 255, 0.45);
+    }
+    button.primary:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+    button.secondary {
+      background: var(--surface);
+      color: var(--cyan-bright);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.secondary:hover:not(:disabled) { border-color: var(--border-strong); background: var(--cyan-soft); }
+    button.secondary:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.ghost {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 6px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button.ghost:hover:not(:disabled) { color: var(--cyan-bright); background: var(--cyan-soft); }
+    button.ghost:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* Cards minimalistas HUD en Documentos y Notas */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      backdrop-filter: blur(10px);
+    }
+    .card h3 {
+      margin: 0 0 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--cyan-bright);
+      letter-spacing: 0.02em;
+    }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .field {
+      width: 100%;
+      background: rgba(2, 7, 14, 0.85);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 9px 14px;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .field:focus { border-color: var(--border-strong); }
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 4px;
+      border-bottom: 1px solid rgba(56, 217, 255, 0.1);
+      font-size: 13.5px;
+    }
+    .list-item:last-child { border-bottom: none; }
+
+    /* Mapa Neuronal 3D HUD */
+    .map-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #061829 0%, #02050a 74%);
+      touch-action: none;
+    }
+    #neural-3d-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #neural-3d-canvas:active { cursor: grabbing; }
+    .map-hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+    .map-pill-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+    .hud-btn {
+      background: rgba(4, 15, 26, 0.78);
+      backdrop-filter: blur(10px);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .hud-btn:hover { border-color: var(--border-strong); color: var(--cyan-bright); }
+    .hud-btn.active {
+      border-color: var(--cyan);
+      background: var(--cyan-soft);
+      color: var(--cyan-bright);
+    }
+    .map-legend {
+      background: rgba(4, 15, 26, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 11px;
+      color: var(--muted);
+      pointer-events: auto;
+    }
+    .map-info-card {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      max-width: 390px;
+      width: calc(100% - 28px);
+      background: rgba(4, 15, 26, 0.84);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 15px;
+      pointer-events: auto;
+    }
+    .map-info-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--cyan-bright);
+      margin-bottom: 5px;
+    }
+    .map-info-badge {
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--cyan-soft);
+      border: 1px solid var(--border);
+      color: var(--cyan-bright);
+    }
+    .map-info-desc {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--muted);
+      margin: 0;
+    }
+    .map-info-live {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(56, 217, 255, 0.12);
+      font-size: 11px;
+      color: var(--text);
+      opacity: 0.88;
+    }
+
+    .learn-panel {
+      position: absolute;
+      top: 56px;
+      right: 14px;
+      width: 330px;
+      max-width: calc(100% - 28px);
+      max-height: calc(100% - 76px);
+      overflow-y: auto;
+      background: rgba(4, 15, 26, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: none;
+      pointer-events: auto;
+      z-index: 5;
+    }
+    .learn-panel.open { display: block; }
+    .learn-panel h4 { margin: 0 0 8px; font-size: 13px; color: var(--cyan-bright); }
+    .learn-stats { font-size: 12px; color: var(--muted); margin-bottom: 10px; line-height: 1.5; }
+    .pref-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(56, 217, 255, 0.1);
+    }
+
+    @media (max-width: 680px) {
+      header { padding: 0 10px; }
+      .status-chip, .prompt-prefix { display: none; }
+      .nav-btn { padding: 5px 10px; font-size: 12px; }
+      .map-legend { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">AI</div>
+      <span id="status-dot" class="status-dot" title="Estado de Nathaly"></span>
+      <span>Nathaly</span>
+      <span id="status-chip" class="status-chip">Conectando...</span>
+    </div>
+    <nav>
+      <button class="nav-btn active" onclick="switchTab('chat', this)">Chat</button>
+      <button class="nav-btn" onclick="switchTab('docs', this)">Documentos</button>
+      <button class="nav-btn" onclick="switchTab('notes', this)">Notas</button>
+      <button class="nav-btn" onclick="switchTab('map', this)">Mapa 3D</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- CHAT -->
+    <section id="tab-chat" class="tab-panel active">
+      <div id="chat-scroll" class="scroll-area">
+        <div id="chat-log" class="container chat-stack"></div>
+      </div>
+      <div class="composer-outer">
+        <div class="container">
+          <div id="composer-box" class="composer-box">
+            <span class="prompt-prefix">Prompt:</span>
+            <input id="chat-input" type="text" placeholder="Escribe a Nathaly..." onkeydown="if(event.key==='Enter') sendChat()" />
+            <button id="mic-btn" class="ghost" onclick="dictateBrowser()" title="Dictar por voz">🎙️</button>
+            <button id="send-btn" class="primary" onclick="sendChat()">Go</button>
+          </div>
+          <div class="composer-hint">
+            <span id="lock-hint">100% local · aprende de tu forma de uso</span>
+            <button class="icon-btn" onclick="clearChat()">Limpiar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOCUMENTOS -->
+    <section id="tab-docs" class="tab-panel">
+      <div class="scroll-area">
+        <div class="container">
+          <div class="card">
+            <h3>Subir documento (.txt, .md, .pdf, .py, .csv)</h3>
+            <div class="row">
+              <input id="doc-file" class="field" style="flex:1" type="file" />
+              <button class="primary" onclick="uploadDoc()">Indexar</button>
+              <button class="secondary" onclick="syncDocs()">Sincronizar</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Base de documentos local</h3>
+            <div id="docs-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOTAS -->
+    <section id="tab-notes" class="tab-panel">
+      <div class="scroll-area">
+        <div class="container">
+          <div class="card">
+            <h3>Nueva nota</h3>
+            <div class="row">
+              <input id="note-input" class="field" style="flex:1" type="text" placeholder="Ej. Revisar apuntes el sábado..." />
+              <button class="primary" onclick="addNote()">Guardar</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Memoria persistente</h3>
+            <div id="notes-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAPA NEURONAL 3D -->
+    <section id="tab-map" class="tab-panel">
+      <div class="map-stage">
+        <canvas id="neural-3d-canvas"></canvas>
+        <div class="map-hud-top">
+          <div class="map-pill-bar">
+            <button id="btn-autorotate" class="hud-btn active" onclick="toggleAutoRotate()">↻ Auto-rotar</button>
+            <button class="hud-btn" onclick="triggerFlowWave()">⚡ Simular señal</button>
+            <button class="hud-btn" onclick="resetCamera3D()">⌖ Centrar</button>
+            <button id="btn-learn-drawer" class="hud-btn" onclick="toggleLearnPanel()">🎓 Aprendizaje</button>
+          </div>
+          <div class="map-legend">
+            Arrastra para girar 360° · Zoom con rueda/pellizco · Toca un nodo
+          </div>
+        </div>
+
+        <div id="learn-panel" class="learn-panel">
+          <h4>Aprendizaje de Nathaly</h4>
+          <div id="learn-stats" class="learn-stats">Cargando perfil de aprendizaje...</div>
+          <div class="row" style="margin-bottom:10px;">
+            <input id="pref-input" class="field" style="flex:1;padding:6px 11px;font-size:12px;" type="text" placeholder="Ej. Prefiero respuestas breves" />
+            <button class="primary" style="padding:6px 12px;font-size:12px;" onclick="addManualPreference()">Guardar</button>
+          </div>
+          <div id="pref-list" style="margin-bottom:10px;"></div>
+          <button class="secondary" style="width:100%;font-size:12px;" onclick="retrainUsageNow()">🎓 Entrenar con mi uso</button>
+        </div>
+
+        <div id="map-info-card" class="map-info-card">
+          <div class="map-info-title">
+            <span id="map-node-title">Mapa Neuronal de Nathaly</span>
+            <span id="map-node-badge" class="map-info-badge">AI Core 3D</span>
+          </div>
+          <p id="map-node-desc" class="map-info-desc">
+            Visualización 3D en vivo de cómo Nathaly procesa mensajes, consulta documentos y notas en SQLite, aprende de tu uso y responde desde tu GPU.
+          </p>
+          <div id="map-node-live" class="map-info-live">Cargando telemetría local...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let isSending = false;
+    let lastStatusData = null;
+
+    function setSendingState(busy) {
+      isSending = busy;
+      const input = document.getElementById('chat-input');
+      const sendBtn = document.getElementById('send-btn');
+      const micBtn = document.getElementById('mic-btn');
+      const box = document.getElementById('composer-box');
+      const hint = document.getElementById('lock-hint');
+
+      input.disabled = busy;
+      sendBtn.disabled = busy;
+      micBtn.disabled = busy;
+      document.querySelectorAll('.chip-btn').forEach(b => b.disabled = busy);
+      box.classList.toggle('locked', busy);
+      sendBtn.textContent = busy ? '...' : 'Go';
+      hint.textContent = busy
+        ? 'Nathaly está respondiendo... envío bloqueado hasta completar'
+        : '100% local · aprende de tu forma de uso';
+
+      if (!busy) input.focus();
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      btn.classList.add('active');
+      if (id === 'docs') loadDocs();
+      if (id === 'notes') loadNotes();
+      if (id === 'map') {
+        resizeCanvas3D();
+        updateMapLiveText();
+        loadLearningSummary();
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        lastStatusData = data;
+        const sys = data.system;
+        const ol = data.ollama;
+        const dot = document.getElementById('status-dot');
+        dot.classList.toggle('ok', Boolean(ol.available));
+        const gpu = sys.cuda_available ? 'CUDA' : 'CPU';
+        const llm = ol.available ? (ol.configured_model || 'Ollama') : 'Offline';
+        document.getElementById('status-chip').textContent = `${llm} · ${gpu} · ${data.documents_count} docs`;
+        updateMapLiveText();
+      } catch {
+        document.getElementById('status-chip').textContent = 'Sin conexión';
+      }
+    }
+
+    function scrollToBottom() {
+      const area = document.getElementById('chat-scroll');
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function renderEmptyState() {
+      const log = document.getElementById('chat-log');
+      log.innerHTML = `
+        <div class="empty-state">
+          <div class="ai-orb">
+            <svg viewBox="0 0 120 120" fill="none">
+              <circle cx="60" cy="60" r="54" stroke="rgba(56,217,255,0.22)" stroke-width="1" stroke-dasharray="4 6" />
+              <circle cx="60" cy="60" r="44" stroke="#38d9ff" stroke-width="2.5" stroke-dasharray="58 26 24 26" stroke-linecap="round" />
+              <circle cx="60" cy="60" r="34" stroke="rgba(124,232,255,0.45)" stroke-width="1.2" stroke-dasharray="18 12" />
+            </svg>
+            <span>AI</span>
+          </div>
+          <h2>Nathaly</h2>
+          <p>Asistente local privada. Se adapta y aprende de tu forma de uso.</p>
+          <div class="quick-chips">
+            <button class="chip-btn" onclick="quickAsk('¿Qué GPU y memoria tengo disponible?')">Estado del equipo</button>
+            <button class="chip-btn" onclick="quickAsk('Prefiero respuestas directas y técnicas')">Enseñar estilo</button>
+            <button class="chip-btn" onclick="quickAsk('Guarda una nota: probar Nathaly hoy')">Guardar nota</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function quickAsk(text) {
+      if (isSending) return;
+      document.getElementById('chat-input').value = text;
+      sendChat();
+    }
+
+    function appendUserBubble(content) {
+      const log = document.getElementById('chat-log');
+      const empty = log.querySelector('.empty-state');
+      if (empty) empty.remove();
+
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-wrap user';
+      const msg = document.createElement('div');
+      msg.className = 'msg user';
+      msg.textContent = content;
+      wrap.appendChild(msg);
+      log.appendChild(wrap);
+      scrollToBottom();
+    }
+
+    function createAssistantBubble(replyToText, initialContent = '') {
+      const log = document.getElementById('chat-log');
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-wrap assistant';
+
+      if (replyToText) {
+        const ref = document.createElement('div');
+        ref.className = 'reply-ref';
+        ref.textContent = `En respuesta a: «${replyToText}»`;
+        wrap.appendChild(ref);
+      }
+
+      const msg = document.createElement('div');
+      msg.className = 'msg assistant';
+      if (initialContent) {
+        msg.textContent = initialContent;
+      } else {
+        msg.innerHTML = `<span class="thinking"><span class="dots"><span></span><span></span><span></span></span> Nathaly procesando...</span>`;
+      }
+      wrap.appendChild(msg);
+
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'msg-meta';
+      wrap.appendChild(metaDiv);
+
+      log.appendChild(wrap);
+      scrollToBottom();
+      return { wrap, msg, metaDiv };
+    }
+
+    function fillAssistantMeta(wrap, metaDiv, meta, userText, fullText) {
+      metaDiv.innerHTML = '';
+      const predictedIntent = (meta && meta.intent && meta.intent.intent) ? meta.intent.intent : 'chat_general';
+
+      if (meta && meta.intent) {
+        const t = document.createElement('span');
+        t.className = 'tag';
+        t.textContent = `${meta.intent.intent} · ${Math.round((meta.intent.confidence || 0) * 100)}%`;
+        metaDiv.appendChild(t);
+      }
+      if (meta && meta.tools && meta.tools.length) {
+        const t = document.createElement('span');
+        t.className = 'tag';
+        t.textContent = meta.tools.join(', ');
+        metaDiv.appendChild(t);
+      }
+      if (meta && meta.sources && meta.sources.length) {
+        const files = [...new Set(meta.sources.map(s => s.filename))];
+        const t = document.createElement('span');
+        t.className = 'tag';
+        t.textContent = files.join(', ');
+        metaDiv.appendChild(t);
+      }
+      if (fullText) {
+        const speakBtn = document.createElement('button');
+        speakBtn.className = 'icon-btn';
+        speakBtn.textContent = '🔊';
+        speakBtn.title = 'Escuchar';
+        speakBtn.onclick = () => speakLocal(fullText);
+        metaDiv.appendChild(speakBtn);
+      }
+      if (userText && fullText) {
+        const upBtn = document.createElement('button');
+        upBtn.className = 'icon-btn';
+        upBtn.textContent = '👍';
+        upBtn.title = 'Útil · Refuerza aprendizaje';
+        upBtn.onclick = async () => {
+          upBtn.disabled = true;
+          upBtn.textContent = '✓ Aprendido';
+          upBtn.classList.add('ok');
+          await fetch('/api/learning/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              user_message: userText,
+              assistant_reply: fullText,
+              predicted_intent: predictedIntent,
+              target_intent: predictedIntent,
+              rating: 1
+            })
+          });
+        };
+        metaDiv.appendChild(upBtn);
+
+        const fixBtn = document.createElement('button');
+        fixBtn.className = 'icon-btn';
+        fixBtn.textContent = '👎';
+        fixBtn.title = 'Corregir o enseñar estilo';
+        fixBtn.onclick = () => {
+          const existing = wrap.querySelector('.teach-drawer');
+          if (existing) { existing.remove(); return; }
+          const drawer = document.createElement('div');
+          drawer.className = 'teach-drawer';
+          drawer.innerHTML = `
+            <select class="teach-intent">
+              <option value="chat_general" ${predictedIntent === 'chat_general' ? 'selected' : ''}>Chat general</option>
+              <option value="buscar_documentos" ${predictedIntent === 'buscar_documentos' ? 'selected' : ''}>Documentos</option>
+              <option value="nota_personal" ${predictedIntent === 'nota_personal' ? 'selected' : ''}>Nota</option>
+              <option value="herramienta_pc" ${predictedIntent === 'herramienta_pc' ? 'selected' : ''}>Equipo PC</option>
+            </select>
+            <input class="teach-pref" type="text" placeholder="Cómo prefieres que responda (opcional)" />
+            <button class="primary" style="padding:6px 12px;font-size:12px;">Enseñar</button>
+          `;
+          drawer.querySelector('button').onclick = async () => {
+            const targetIntent = drawer.querySelector('.teach-intent').value;
+            const prefNote = drawer.querySelector('.teach-pref').value.trim();
+            await fetch('/api/learning/feedback', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                user_message: userText,
+                assistant_reply: fullText,
+                predicted_intent: predictedIntent,
+                target_intent: targetIntent,
+                rating: -1,
+                preference_note: prefNote || null
+              })
+            });
+            drawer.innerHTML = '<span style="font-size:12px;color:var(--ok);">✓ Nathaly actualizada.</span>';
+            setTimeout(() => drawer.remove(), 2000);
+          };
+          wrap.appendChild(drawer);
+          scrollToBottom();
+        };
+        metaDiv.appendChild(fixBtn);
+      }
+    }
+
+    async function loadHistory() {
+      const res = await fetch('/api/history');
+      const data = await res.json();
+      const log = document.getElementById('chat-log');
+      log.innerHTML = '';
+      if (!data.messages.length) {
+        renderEmptyState();
+        return;
+      }
+      let lastUserMsg = '';
+      for (const m of data.messages) {
+        if (m.role === 'user') {
+          lastUserMsg = m.content;
+          appendUserBubble(m.content);
+        } else {
+          const { wrap, metaDiv } = createAssistantBubble(lastUserMsg, m.content);
+          const meta = m.intent ? { intent: { intent: m.intent, confidence: 1 } } : null;
+          fillAssistantMeta(wrap, metaDiv, meta, lastUserMsg, m.content);
+        }
+      }
+    }
+
+    async function sendChat() {
+      if (isSending) return;
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = '';
+      setSendingState(true);
+      appendUserBubble(text);
+      const { wrap, msg, metaDiv } = createAssistantBubble(text, '');
+
+      let accText = '';
+      let latestMeta = null;
+      let startedTokens = false;
+
+      try {
+        const res = await fetch('/api/chat/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text })
+        });
+        if (!res.ok || !res.body) {
+          throw new Error(`HTTP ${res.status} al comunicarse con Nathaly.`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const ev = JSON.parse(line);
+            if (ev.type === 'meta') {
+              latestMeta = ev;
+            } else if (ev.type === 'token') {
+              if (!startedTokens) {
+                msg.textContent = '';
+                startedTokens = true;
+              }
+              accText += ev.token;
+              msg.textContent = accText;
+              scrollToBottom();
+            } else if (ev.type === 'error') {
+              throw new Error(ev.error || 'Error interno en el flujo.');
+            } else if (ev.type === 'done') {
+              latestMeta = ev;
+              if (!startedTokens && ev.reply) {
+                msg.textContent = ev.reply;
+                accText = ev.reply;
+              }
+            }
+          }
+        }
+        fillAssistantMeta(wrap, metaDiv, latestMeta, text, accText);
+        loadStatus();
+      } catch (err) {
+        msg.textContent = '⚠️ No pude procesar el mensaje: ' + err.message;
+      } finally {
+        setSendingState(false);
+      }
+    }
+
+    async function clearChat() {
+      if (isSending) return;
+      await fetch('/api/history', { method: 'DELETE' });
+      loadHistory();
+    }
+
+    async function speakLocal(text) {
+      await fetch('/api/voice/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+    }
+
+    function dictateBrowser() {
+      if (isSending) return;
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        alert('Tu navegador no soporta dictado directo. Usa Chrome o Edge.');
+        return;
+      }
+      const rec = new SR();
+      rec.lang = 'es-ES';
+      rec.onresult = (e) => {
+        document.getElementById('chat-input').value = e.results[0][0].transcript;
+      };
+      rec.start();
+    }
+
+    async function loadDocs() {
+      const res = await fetch('/api/documents');
+      const data = await res.json();
+      const box = document.getElementById('docs-list');
+      box.innerHTML = data.documents.length
+        ? data.documents.map(d => `<div class="list-item"><span>${d.filename}</span><span style="color:var(--muted)">${d.chunk_count} fragmentos</span></div>`).join('')
+        : '<div style="color:var(--muted);font-size:13px;">No hay documentos indexados aún.</div>';
+    }
+
+    async function uploadDoc() {
+      const fileInput = document.getElementById('doc-file');
+      if (!fileInput.files.length) return;
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+      await fetch('/api/documents/upload', { method: 'POST', body: fd });
+      fileInput.value = '';
+      loadDocs();
+      loadStatus();
+    }
+
+    async function syncDocs() {
+      await fetch('/api/documents/sync', { method: 'POST' });
+      loadDocs();
+      loadStatus();
+    }
+
+    async function loadNotes() {
+      const res = await fetch('/api/notes');
+      const data = await res.json();
+      const box = document.getElementById('notes-list');
+      box.innerHTML = data.notes.length
+        ? data.notes.map(n => `<div class="list-item"><span><b>#${n.id}</b> ${n.content}</span><button class="secondary" onclick="delNote(${n.id})">Eliminar</button></div>`).join('')
+        : '<div style="color:var(--muted);font-size:13px;">Sin notas todavía.</div>';
+    }
+
+    async function addNote() {
+      const inp = document.getElementById('note-input');
+      if (!inp.value.trim()) return;
+      await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: inp.value })
+      });
+      inp.value = '';
+      loadNotes();
+      loadStatus();
+    }
+
+    async function delNote(id) {
+      await fetch('/api/notes/' + id, { method: 'DELETE' });
+      loadNotes();
+      loadStatus();
+    }
+
+    // ==================== APRENDIZAJE DE NATHALY ====================
+    function toggleLearnPanel() {
+      const panel = document.getElementById('learn-panel');
+      const btn = document.getElementById('btn-learn-drawer');
+      const open = !panel.classList.contains('open');
+      panel.classList.toggle('open', open);
+      btn.classList.toggle('active', open);
+      if (open) loadLearningSummary();
+    }
+
+    function renderLearningData(data) {
+      const st = data.stats;
+      const nn = data.neural_net;
+      document.getElementById('learn-stats').innerHTML =
+        `Ejemplos aprendidos: <b>${data.custom_samples_count}</b><br>` +
+        `Feedback: 👍 <b>${st.positive_feedback}</b> · 👎 corregidas <b>${st.corrected_feedback}</b><br>` +
+        `Red interna: <b>${nn.param_count || '?'}</b> parámetros (${nn.device || 'cpu'})`;
+
+      const list = document.getElementById('pref-list');
+      list.innerHTML = data.preferences.length
+        ? data.preferences.map(p =>
+            `<div class="pref-item"><span>${p.content}</span><button class="icon-btn" onclick="deletePreference(${p.id})">✕</button></div>`
+          ).join('')
+        : '<div style="font-size:12px;color:var(--muted);">Sin preferencias aún. Escríbele qué estilo prefieres o añádelo aquí.</div>';
+    }
+
+    async function loadLearningSummary() {
+      const res = await fetch('/api/learning');
+      const data = await res.json();
+      renderLearningData(data);
+    }
+
+    async function addManualPreference() {
+      const inp = document.getElementById('pref-input');
+      const val = inp.value.trim();
+      if (!val) return;
+      const res = await fetch('/api/learning/preferences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: val })
+      });
+      const data = await res.json();
+      inp.value = '';
+      if (data.learning) renderLearningData(data.learning);
+    }
+
+    async function deletePreference(id) {
+      const res = await fetch('/api/learning/preferences/' + id, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.learning) renderLearningData(data.learning);
+    }
+
+    async function retrainUsageNow() {
+      triggerFlowWave();
+      const res = await fetch('/api/learning/retrain', { method: 'POST' });
+      const data = await res.json();
+      if (data.learning) renderLearningData(data.learning);
+      loadStatus();
+    }
+
+    // ==================== MAPA NEURONAL 3D CYAN HUD ====================
+    const canvas = document.getElementById('neural-3d-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const coreNodes = [
+      {
+        id: 'input',
+        label: 'Entrada',
+        badge: 'Texto / Voz',
+        x: -245, y: 0, z: 0, r: 15, color: '#38d9ff',
+        desc: 'Recibe tu pregunta por escrito o dictado y detecta automáticamente preferencias sobre cómo te gusta trabajar.'
+      },
+      {
+        id: 'tokenizer',
+        label: 'Tokenizador',
+        badge: 'N-gramas ES',
+        x: -145, y: -35, z: 65, r: 12, color: '#0ea5e9',
+        desc: 'Normaliza acentos y convierte tu frase en palabras, bigramas y subpalabras para que la red neuronal entienda la intención.'
+      },
+      {
+        id: 'nn_h1',
+        label: 'Capa Oculta 1',
+        badge: 'PyTorch 64n',
+        x: -45, y: -70, z: -40, r: 16, color: '#7ce8ff',
+        desc: 'Primera capa densa con activación ReLU. Se reentrena con tu uso cada vez que das 👍 o corriges una respuesta.'
+      },
+      {
+        id: 'nn_h2',
+        label: 'Capa Oculta 2',
+        badge: 'PyTorch 32n',
+        x: 40, y: -55, z: 65, r: 14, color: '#22d3ee',
+        desc: 'Segunda capa neuronal que clasifica si buscas en documentos, quieres guardar una nota, revisar tu PC o conversar.'
+      },
+      {
+        id: 'rag',
+        label: 'RAG Documentos',
+        badge: 'SQLite + Embeddings',
+        x: 35, y: 85, z: 55, r: 15, color: '#2ef2b8',
+        desc: 'Fragmenta y busca en tus PDFs, Markdown, textos y código guardados localmente en data/docs sin enviar nada fuera.'
+      },
+      {
+        id: 'notes',
+        label: 'Memoria & Estilo',
+        badge: 'SQLite Adaptativo',
+        x: -60, y: 92, z: -55, r: 13, color: '#06b6d4',
+        desc: 'Guarda tus notas personales, historial reciente y todas las preferencias aprendidas sobre tu forma de uso.'
+      },
+      {
+        id: 'tools',
+        label: 'Herramientas PC',
+        badge: 'Hardware & Sistema',
+        x: 115, y: 65, z: -80, r: 13, color: '#67e8f9',
+        desc: 'Consulta en tiempo real la hora, CPU, espacio en disco, GPU NVIDIA RTX 5060 y el estado de los modelos locales.'
+      },
+      {
+        id: 'llm',
+        label: 'Cerebro AI',
+        badge: 'qwen2.5:7b · RTX',
+        x: 155, y: -12, z: 12, r: 21, color: '#00e5ff',
+        desc: 'Modelo de lenguaje local corriendo en tu GPU con keep_alive en VRAM. Une tu pregunta, estilo aprendido y documentos.'
+      },
+      {
+        id: 'output',
+        label: 'Salida & Feedback',
+        badge: 'Streaming + TTS',
+        x: 255, y: 4, z: -15, r: 15, color: '#2ef2b8',
+        desc: 'Muestra la respuesta en streaming, permite escucharla en voz alta y aprender con 👍 / 👎 para mejorar cada día.'
+      }
+    ];
+
+    const satelliteNodes = [];
+    const hostClusters = ['nn_h1', 'nn_h2', 'llm', 'rag'];
+    for (let i = 0; i < 28; i++) {
+      const hostId = hostClusters[i % hostClusters.length];
+      const host = coreNodes.find(n => n.id === hostId);
+      const phi = (i * 2.39996);
+      const theta = (i * 0.72) % Math.PI;
+      const dist = 36 + (i % 3) * 14;
+      satelliteNodes.push({
+        id: 'sat_' + i,
+        hostId,
+        isSatellite: true,
+        label: '',
+        x: host.x + Math.cos(phi) * Math.sin(theta) * dist,
+        y: host.y + Math.cos(theta) * dist,
+        z: host.z + Math.sin(phi) * Math.sin(theta) * dist,
+        r: 3.1,
+        color: host.color
+      });
+    }
+
+    const allNodes = [...coreNodes, ...satelliteNodes];
+    const edges = [
+      ['input', 'tokenizer'],
+      ['tokenizer', 'nn_h1'],
+      ['nn_h1', 'nn_h2'],
+      ['nn_h2', 'rag'],
+      ['nn_h2', 'notes'],
+      ['nn_h2', 'tools'],
+      ['nn_h2', 'llm'],
+      ['rag', 'llm'],
+      ['notes', 'llm'],
+      ['tools', 'llm'],
+      ['llm', 'output'],
+      ['output', 'nn_h1'],
+      ['input', 'rag'],
+      ['tokenizer', 'notes']
+    ];
+    for (const sat of satelliteNodes) {
+      edges.push([sat.hostId, sat.id]);
+    }
+
+    const nodeById = Object.fromEntries(allNodes.map(n => [n.id, n]));
+    const pulses = [];
+    let camYaw = -0.32;
+    let camPitch = 0.24;
+    let camZoom = 1.0;
+    let autoRotate = true;
+    let selectedNodeId = null;
+    let isDragging = false;
+    let dragMoved = false;
+    let lastPtrX = 0;
+    let lastPtrY = 0;
+    let lastPinchDist = null;
+    let projectedCache = [];
+
+    function spawnPulse(fromId, toId, speed = 0.018, color = '#7ce8ff', delay = 0) {
+      pulses.push({ fromId, toId, t: -delay, speed, color });
+    }
+
+    function triggerFlowWave() {
+      const wave = [
+        ['input', 'tokenizer', 0.0],
+        ['tokenizer', 'nn_h1', 0.25],
+        ['nn_h1', 'nn_h2', 0.5],
+        ['nn_h2', 'rag', 0.75],
+        ['nn_h2', 'notes', 0.78],
+        ['nn_h2', 'tools', 0.8],
+        ['rag', 'llm', 1.05],
+        ['notes', 'llm', 1.08],
+        ['tools', 'llm', 1.1],
+        ['nn_h2', 'llm', 1.0],
+        ['llm', 'output', 1.38],
+        ['output', 'nn_h1', 1.65]
+      ];
+      for (const [a, b, d] of wave) {
+        spawnPulse(a, b, 0.022, '#7ce8ff', d);
+      }
+    }
+
+    function toggleAutoRotate() {
+      autoRotate = !autoRotate;
+      document.getElementById('btn-autorotate').classList.toggle('active', autoRotate);
+    }
+
+    function resetCamera3D() {
+      camYaw = -0.32;
+      camPitch = 0.24;
+      camZoom = 1.0;
+      selectedNodeId = null;
+      updateMapLiveText();
+    }
+
+    function updateMapLiveText() {
+      const titleEl = document.getElementById('map-node-title');
+      const badgeEl = document.getElementById('map-node-badge');
+      const descEl = document.getElementById('map-node-desc');
+      const liveEl = document.getElementById('map-node-live');
+
+      const node = selectedNodeId ? nodeById[selectedNodeId] : null;
+      if (node && !node.isSatellite) {
+        titleEl.textContent = node.label;
+        badgeEl.textContent = node.badge;
+        descEl.textContent = node.desc;
+      } else {
+        titleEl.textContent = 'Mapa Neuronal de Nathaly';
+        badgeEl.textContent = 'AI Core 3D';
+        descEl.textContent = 'Visualización 3D en vivo de cómo Nathaly procesa mensajes, consulta documentos y notas en SQLite, aprende de tu uso y responde desde tu GPU.';
+      }
+
+      if (!lastStatusData) {
+        liveEl.textContent = 'Esperando telemetría local...';
+        return;
+      }
+      const sys = lastStatusData.system;
+      const ol = lastStatusData.ollama;
+      const nn = lastStatusData.neural_net;
+      liveEl.textContent = `GPU: ${sys.gpu_name || 'CPU'} · Red: ${nn.param_count || '?'} párametros (${nn.device || 'cpu'}) · Docs: ${lastStatusData.documents_count} · Notas: ${lastStatusData.notes_count} · LLM: ${ol.available ? ol.configured_model : 'Apagado'}`;
+    }
+
+    function resizeCanvas3D() {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function project3D(x, y, z, w, h) {
+      const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+      const x1 = x * cosY - z * sinY;
+      const z1 = x * sinY + z * cosY;
+
+      const cosX = Math.cos(camPitch), sinX = Math.sin(camPitch);
+      const y2 = y * cosX - z1 * sinX;
+      const z2 = y * sinX + z1 * cosX;
+
+      const baseScale = Math.min(w, h) / 620;
+      const fov = 560;
+      const depth = fov + z2;
+      const scale = (fov / Math.max(120, depth)) * camZoom * Math.max(0.72, baseScale);
+
+      return {
+        sx: w / 2 + x1 * scale,
+        sy: h / 2 + y2 * scale,
+        z: z2,
+        scale
+      };
+    }
+
+    let animTime = 0;
+    function render3D() {
+      animTime += 0.016;
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      if (w > 0 && h > 0) {
+        if (autoRotate && !isDragging) camYaw += 0.0032;
+
+        if (Math.random() < 0.08) {
+          const coreEdges = edges.filter(e => !nodeById[e[0]].isSatellite && !nodeById[e[1]].isSatellite);
+          const pick = coreEdges[Math.floor(Math.random() * coreEdges.length)];
+          spawnPulse(pick[0], pick[1], 0.014, '#38d9ff', 0);
+        }
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Anillo holográfico HUD sutil en el centro de la escena 3D
+        ctx.save();
+        ctx.translate(w / 2, h / 2);
+        ctx.strokeStyle = 'rgba(56, 217, 255, 0.08)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 10]);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(w, h) * 0.34 * camZoom, animTime * 0.15, animTime * 0.15 + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        const posMap = {};
+        for (let i = 0; i < allNodes.length; i++) {
+          const n = allNodes[i];
+          const bob = Math.sin(animTime * 1.4 + i * 0.6) * (n.isSatellite ? 2.5 : 3.5);
+          const p = project3D(n.x, n.y + bob, n.z, w, h);
+          posMap[n.id] = { ...p, node: n };
+        }
+
+        for (const [aId, bId] of edges) {
+          const a = posMap[aId];
+          const b = posMap[bId];
+          const isSatEdge = a.node.isSatellite || b.node.isSatellite;
+          const highlighted = selectedNodeId && (aId === selectedNodeId || bId === selectedNodeId);
+          ctx.beginPath();
+          ctx.moveTo(a.sx, a.sy);
+          ctx.lineTo(b.sx, b.sy);
+          if (highlighted) {
+            ctx.strokeStyle = 'rgba(56, 217, 255, 0.85)';
+            ctx.lineWidth = 2;
+          } else if (isSatEdge) {
+            ctx.strokeStyle = 'rgba(56, 217, 255, 0.12)';
+            ctx.lineWidth = 0.8;
+          } else {
+            ctx.strokeStyle = 'rgba(56, 217, 255, 0.28)';
+            ctx.lineWidth = 1.25;
+          }
+          ctx.stroke();
+        }
+
+        for (let i = pulses.length - 1; i >= 0; i--) {
+          const p = pulses[i];
+          p.t += p.speed;
+          if (p.t < 0) continue;
+          if (p.t >= 1) {
+            pulses.splice(i, 1);
+            continue;
+          }
+          const a = posMap[p.fromId];
+          const b = posMap[p.toId];
+          const px = a.sx + (b.sx - a.sx) * p.t;
+          const py = a.sy + (b.sy - a.sy) * p.t;
+          const pr = 3.2 * ((a.scale + b.scale) * 0.5);
+
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.8, pr), 0, Math.PI * 2);
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 12;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        const sorted = Object.values(posMap).sort((u, v) => v.z - u.z);
+        projectedCache = sorted;
+
+        for (const item of sorted) {
+          const { sx, sy, scale, node } = item;
+          const rad = Math.max(2, node.r * scale);
+          const isSelected = selectedNodeId === node.id;
+
+          if (!node.isSatellite) {
+            const grad = ctx.createRadialGradient(sx, sy, rad * 0.2, sx, sy, rad * 2.4);
+            grad.addColorStop(0, node.color + '55');
+            grad.addColorStop(1, 'transparent');
+            ctx.beginPath();
+            ctx.arc(sx, sy, rad * 2.4, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+          ctx.fillStyle = node.color;
+          ctx.globalAlpha = node.isSatellite ? 0.65 : 0.95;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          if (isSelected) {
+            ctx.beginPath();
+            ctx.arc(sx, sy, rad + 4, 0, Math.PI * 2);
+            ctx.strokeStyle = '#e6f7ff';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+
+          if (!node.isSatellite && node.label) {
+            ctx.font = `${Math.max(10, Math.round(11.5 * Math.min(1.15, scale)))}px Inter, system-ui, sans-serif`;
+            ctx.fillStyle = isSelected ? '#ffffff' : 'rgba(214, 244, 255, 0.9)';
+            ctx.textAlign = 'center';
+            ctx.fillText(node.label, sx, sy + rad + 14);
+          }
+        }
+      }
+      requestAnimationFrame(render3D);
+    }
+
+    function pickNodeAt(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      for (let i = projectedCache.length - 1; i >= 0; i--) {
+        const item = projectedCache[i];
+        if (item.node.isSatellite) continue;
+        const rad = Math.max(18, item.node.r * item.scale + 8);
+        const dx = x - item.sx;
+        const dy = y - item.sy;
+        if (dx * dx + dy * dy <= rad * rad) {
+          selectedNodeId = item.node.id;
+          updateMapLiveText();
+          return;
+        }
+      }
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      dragMoved = false;
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastPtrX;
+      const dy = e.clientY - lastPtrY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+      camYaw += dx * 0.008;
+      camPitch = Math.max(-1.3, Math.min(1.3, camPitch + dy * 0.008));
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (isDragging && !dragMoved) pickNodeAt(e.clientX, e.clientY);
+      isDragging = false;
+    });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      camZoom = Math.max(0.55, Math.min(2.2, camZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+    }, { passive: false });
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        isDragging = true;
+        dragMoved = false;
+        lastPtrX = e.touches[0].clientX;
+        lastPtrY = e.touches[0].clientY;
+        lastPinchDist = null;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        lastPinchDist = Math.hypot(dx, dy);
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && isDragging) {
+        const dx = e.touches[0].clientX - lastPtrX;
+        const dy = e.touches[0].clientY - lastPtrY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
+        camYaw += dx * 0.009;
+        camPitch = Math.max(-1.3, Math.min(1.3, camPitch + dy * 0.009));
+        lastPtrX = e.touches[0].clientX;
+        lastPtrY = e.touches[0].clientY;
+      } else if (e.touches.length === 2 && lastPinchDist) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        camZoom = Math.max(0.55, Math.min(2.2, camZoom * (dist / lastPinchDist)));
+        lastPinchDist = dist;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', (e) => {
+      if (isDragging && !dragMoved && e.changedTouches.length) {
+        pickNodeAt(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      }
+      isDragging = false;
+      lastPinchDist = null;
+    });
+    window.addEventListener('resize', resizeCanvas3D);
+
+    resizeCanvas3D();
+    requestAnimationFrame(render3D);
+    loadStatus();
+    loadHistory();
+  </script>
+</body>
+</html>
