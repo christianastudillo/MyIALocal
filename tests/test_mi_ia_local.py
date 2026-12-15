@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import zipfile
+from datetime import datetime
 from pathlib import Path
+
+import httpx
 
 from fastapi.testclient import TestClient
 
 from mi_ia_local.agent import PersonalAssistant
 from mi_ia_local.config import Settings
+from mi_ia_local.dates import parse_when
+from mi_ia_local.extras import backup_database, extract_office_text, parse_ics
+from mi_ia_local.llm import OllamaClient
+from mi_ia_local.toolbox import run_tool
 from mi_ia_local.neural_net import IntentClassifier, add_custom_sample, train_intent_model
 from mi_ia_local.rag import index_directory, search_documents
 from mi_ia_local.tools import delete_note, list_notes, save_note, search_notes
@@ -116,19 +125,14 @@ def test_assistant_uses_ollama_when_mocked(tmp_path: Path, monkeypatch) -> None:
     )
     monkeypatch.setattr(
         assistant.llm,
-        "chat",
-        lambda messages, system_prompt=None, model=None, temperature=0.4: "Respuesta simulada desde Ollama local.",
-    )
-    monkeypatch.setattr(
-        assistant.llm,
-        "chat_stream",
-        lambda messages, system_prompt=None, model=None, temperature=0.4: iter(["Hola ", "desde ", "Nathaly"]),
+        "chat_with_tools",
+        lambda messages, system_prompt, model, tools, execute: iter(["Hola ", "desde ", "Nathaly"]),
     )
 
     out = assistant.chat("hola como estas")
     assert out["used_ollama"] is True
     assert out["reply_to"] == "hola como estas"
-    assert out["reply"] == "Respuesta simulada desde Ollama local."
+    assert out["reply"] == "Hola desde Nathaly"
 
     events = list(assistant.chat_stream("prueba stream"))
     assert events[0]["type"] == "meta"
@@ -198,3 +202,136 @@ def test_auto_preference_detection(tmp_path: Path) -> None:
     assert "Preferencia aprendida" in out["tools"]
     prefs = assistant.learning_summary()["preferences"]
     assert any("respuestas breves" in p["content"] for p in prefs)
+
+
+def test_search_refreshes_after_document_changes(tmp_path: Path) -> None:
+    cfg = _make_settings(tmp_path)
+    doc = cfg.docs_dir / "nota.md"
+    doc.write_text("El servidor usa el puerto naranja.", encoding="utf-8")
+    index_directory(cfg.docs_dir, cfg.db_path)
+    assert search_documents("puerto naranja", cfg.db_path)
+
+    doc.write_text("El servidor usa el puerto violeta.", encoding="utf-8")
+    index_directory(cfg.docs_dir, cfg.db_path)
+    assert "violeta" in search_documents("puerto", cfg.db_path)[0].text
+    assert not search_documents("de la que en", cfg.db_path)
+
+
+def test_suggestions_upload_limit_and_host_check(tmp_path: Path) -> None:
+    cfg = _make_settings(tmp_path)
+    cfg.max_upload_mb = 1
+    client = TestClient(create_app(cfg))
+
+    resp = client.post("/api/suggestions", json={"kind": "problema", "content": "No carga"})
+    assert resp.status_code == 200
+    assert resp.json()["suggestions"][0]["content"] == "No carga"
+
+    big = b"a" * (1024 * 1024 + 1)
+    up = client.post("/api/documents/upload", files={"file": ("grande.txt", big)})
+    assert up.status_code == 413
+
+    assert client.get("/", headers={"host": "sitio-malo.com"}).status_code == 400
+
+
+def test_tasks_priority_dedupe_summary_and_calendar(tmp_path: Path) -> None:
+    cfg = _make_settings(tmp_path)
+    client = TestClient(create_app(cfg))
+    first = client.post("/api/tasks", json={"title": "Entregar informe", "due": "2020-01-01T10:00"})
+    assert first.json()["created"] is True
+    again = client.post("/api/tasks", json={"title": "entregar  informe", "priority": "alta"})
+    assert again.json()["created"] is False
+    assert again.json()["task"]["due"] == "2020-01-01T10:00"
+
+    data = client.get("/api/tasks").json()
+    assert len(data["tasks"]) == 1
+    assert "Atrasadas" in data["summary"]
+    assert "SUMMARY:Entregar informe" in client.get("/api/tasks.ics").text
+    assert client.post("/api/tasks", json={"title": "x", "due": "mañana"}).status_code == 400
+
+    task_id = data["tasks"][0]["id"]
+    assert client.patch(f"/api/tasks/{task_id}", json={"done": True}).status_code == 200
+    assert "BEGIN:VEVENT" not in client.get("/api/tasks.ics").text
+    assert client.delete(f"/api/tasks/{task_id}").status_code == 200
+
+
+def test_chat_creates_task(tmp_path: Path) -> None:
+    cfg = _make_settings(tmp_path)
+    client = TestClient(create_app(cfg))
+    client.post("/api/chat", json={"message": "agrega tarea urgente: estudiar redes"})
+    client.post("/api/chat", json={"message": "la tarea de ayer fue difícil"})
+    tasks = client.get("/api/tasks").json()["tasks"]
+    assert [(t["title"], t["priority"]) for t in tasks] == [("estudiar redes", "alta")]
+
+
+def test_spanish_dates() -> None:
+    now = datetime(2026, 12, 14, 22, 0)  # lunes
+    cases = {
+        "entregar informe el viernes a las 10": ("entregar informe", "2026-12-18T10:00"),
+        "llamar a Ana mañana a las 3 de la tarde": ("llamar a Ana", "2026-12-15T15:00"),
+        "revisar correo en 2 horas": ("revisar correo", "2026-12-15T00:00"),
+        "examen el 5 de enero": ("examen", "2027-01-05T09:00"),
+        "leer la mañana del libro": ("leer la mañana del libro", None),
+        "pago el 31/02": ("pago el 31/02", None),
+    }
+    for text, expected in cases.items():
+        assert parse_when(text, now) == expected, text
+
+
+def test_model_tools_conversations_and_reminder(tmp_path: Path) -> None:
+    cfg = _make_settings(tmp_path)
+    client = TestClient(create_app(cfg))
+    result, label = run_tool("crear_tarea", {"titulo": "estudiar", "fecha": "mañana a las 8"}, cfg.db_path, False)
+    assert "Tarea guardada" in label and "T08:00" in result
+    assert run_tool("buscar_web", {"consulta": "x"}, cfg.db_path, False)[1] == ""
+
+    new_id = client.post("/api/conversations").json()["id"]
+    client.post("/api/chat", json={"message": "recuérdame pagar internet el viernes", "conversation_id": new_id})
+    assert any(t["title"] == "pagar internet" for t in client.get("/api/tasks").json()["tasks"])
+    assert client.get("/api/history", params={"conversation_id": new_id}).json()["messages"]
+    assert not client.get("/api/history").json()["messages"]
+    assert client.get("/api/search", params={"q": "internet"}).json()["results"][0]["id"] == new_id
+    client.delete(f"/api/conversations/{new_id}")
+    assert not client.get("/api/search", params={"q": "internet"}).json()["results"]
+
+
+def test_ollama_tool_loop(monkeypatch) -> None:
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append(body)
+        if len(seen) == 1:
+            message = {"content": "", "tool_calls": [{"function": {"name": "listar_tareas", "arguments": {}}}]}
+        else:
+            message = {"content": "No tienes pendientes."}
+        return httpx.Response(200, text=json.dumps({"message": message, "done": True}))
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    out = OllamaClient().chat_with_tools(
+        [{"role": "user", "content": "?"}], "s", "qwen2.5:7b", [{"type": "function"}], lambda n, a: "nada"
+    )
+    assert "".join(out) == "No tienes pendientes."
+    assert seen[1]["messages"][-1] == {"role": "tool", "tool_name": "listar_tareas", "content": "nada"}
+
+
+def test_office_backup_calendar_and_password(tmp_path: Path, monkeypatch) -> None:
+    cfg = _make_settings(tmp_path)
+    docx = cfg.docs_dir / "a.docx"
+    with zipfile.ZipFile(docx, "w") as z:
+        z.writestr("word/document.xml", '<w:document xmlns:w="x"><w:p><w:r><w:t>Hola Word</w:t></w:r></w:p></w:document>')
+    assert extract_office_text(docx) == "Hola Word"
+    (cfg.docs_dir / "roto.docx").write_bytes(b"no es un zip")
+    assert {r["status"] for r in index_directory(cfg.docs_dir, cfg.db_path)} == {"indexed", "error"}
+
+    save_note(cfg.db_path, "x")
+    assert backup_database(cfg.db_path).exists()
+    ics = "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261215\r\nSUMMARY:Examen\r\nEND:VEVENT"
+    assert parse_ics(ics) == [(datetime(2026, 12, 15), "Examen")]
+
+    monkeypatch.setenv("NATHALY_PASSWORD", "clave-segura")
+    client = TestClient(create_app(cfg))
+    assert client.get("/api/today").status_code == 401
+    assert client.get("/api/today", auth=("yo", "clave-segura")).status_code == 200
+    bad = client.post("/api/conversations", auth=("yo", "clave-segura"), headers={"origin": "http://otro.com"})
+    assert bad.status_code == 403

@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 _TTS_LOCK = threading.Lock()
+_STT_LOCK = threading.Lock()
+_STT_MODELS: dict[str, Any] = {}
 
 
 def _select_spanish_voice(engine: Any) -> None:
@@ -61,18 +63,19 @@ def transcribe_audio(
         }
 
     try:
-        import torch
-
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        compute_type = "float16" if device == "cuda" else "int8"
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        with _STT_LOCK:
+            model = _STT_MODELS.get(model_size)
+            if model is None:
+                model = _STT_MODELS[model_size] = WhisperModel(
+                    model_size, device="cpu", compute_type="int8"
+                )
         segments, info = model.transcribe(str(audio_path), language=language)
         text = " ".join(seg.text.strip() for seg in segments).strip()
         return {
             "ok": True,
             "text": text,
             "language": info.language,
-            "device": device,
+            "device": "cpu",
         }
     except Exception as exc:
         return {"ok": False, "text": "", "error": str(exc)}

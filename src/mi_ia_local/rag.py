@@ -15,7 +15,42 @@ from pypdf import PdfReader
 
 from .neural_net import normalize_text
 
-SUPPORTED_EXTENSIONS = {".txt", ".md", ".py", ".json", ".csv", ".pdf", ".log"}
+SUPPORTED_EXTENSIONS = {".txt", ".md", ".py", ".json", ".csv", ".pdf", ".log", ".docx", ".pptx", ".xlsx"}
+
+# Palabras tan comunes que no ayudan a decidir qué fragmento es relevante.
+_STOPWORDS = frozenset(
+    "de la el en que los las un una unos unas por con para del al se su sus lo le les "
+    "es son como mas pero este esta esto ese esa eso mi mis tu tus me te nos ya muy "
+    "hay ser fue sobre entre cuando donde cual cuales quien".split()
+)
+
+# Fragmentos ya leídos y parseados: {ruta_db: (firma, filas)}.
+_CHUNK_CACHE: dict[str, tuple[tuple[Any, ...], list[tuple[Any, ...]]]] = {}
+
+
+def _load_chunks(db_path: Path) -> list[tuple[Any, ...]]:
+    """Devuelve los fragmentos parseados y solo relee SQLite si cambiaron los documentos."""
+    with sqlite3.connect(db_path) as conn:
+        signature = conn.execute(
+            "SELECT COUNT(*), MAX(id), (SELECT group_concat(file_hash) FROM documents) FROM chunks"
+        ).fetchone()
+        key = str(db_path)
+        cached = _CHUNK_CACHE.get(key)
+        if cached and cached[0] == signature:
+            return cached[1]
+        rows = conn.execute(
+            """
+            SELECT d.filename, d.filepath, c.chunk_index, c.text, c.token_counts, c.embedding
+            FROM chunks c
+            JOIN documents d ON d.id = c.doc_id
+            """
+        ).fetchall()
+    parsed = [
+        (r[0], r[1], r[2], r[3], json.loads(r[4]), json.loads(r[5]) if r[5] else None)
+        for r in rows
+    ]
+    _CHUNK_CACHE[key] = (signature, parsed)
+    return parsed
 
 
 @dataclass
@@ -64,6 +99,7 @@ def init_rag_db(db_path: Path) -> None:
             )
             """
         )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_id)")
         conn.commit()
 
 
@@ -74,6 +110,10 @@ def extract_text_from_file(path: Path) -> str:
         reader = PdfReader(str(path))
         pages = [page.extract_text() or "" for page in reader.pages]
         return "\n".join(pages).strip()
+    if ext in (".docx", ".pptx", ".xlsx"):
+        from .extras import extract_office_text
+
+        return extract_office_text(path).strip()
     return path.read_text(encoding="utf-8", errors="replace").strip()
 
 
@@ -126,7 +166,10 @@ def index_file(
     if not resolved.exists() or resolved.suffix.lower() not in SUPPORTED_EXTENSIONS:
         return {"filepath": str(resolved), "status": "skipped", "chunks": 0}
 
-    content = extract_text_from_file(resolved)
+    try:
+        content = extract_text_from_file(resolved)
+    except Exception:  # un archivo dañado no debe impedir que arranque la app
+        return {"filepath": str(resolved), "status": "error", "chunks": 0}
     file_hash = hashlib.sha256(content.encode("utf-8", errors="replace")).hexdigest()
     chunks = chunk_text(content)
 
@@ -231,19 +274,11 @@ def search_documents(
 ) -> list[SearchHit]:
     """Busca los fragmentos más relevantes usando similitud léxica TF-IDF + embeddings si hay."""
     init_rag_db(db_path)
-    query_tokens = _tokenize_for_rag(query)
+    query_tokens = [t for t in _tokenize_for_rag(query) if t not in _STOPWORDS]
     if not query_tokens:
         return []
 
-    with sqlite3.connect(db_path) as conn:
-        rows = conn.execute(
-            """
-            SELECT d.filename, d.filepath, c.chunk_index, c.text, c.token_counts, c.embedding
-            FROM chunks c
-            JOIN documents d ON d.id = c.doc_id
-            """
-        ).fetchall()
-
+    rows = _load_chunks(db_path)
     if not rows:
         return []
 
@@ -256,18 +291,12 @@ def search_documents(
 
     total_chunks = len(rows)
     df: Counter[str] = Counter()
-    parsed_counts: list[dict[str, int]] = []
-    for _, _, _, _, counts_json, _ in rows:
-        counts = json.loads(counts_json)
-        parsed_counts.append(counts)
-        for tok in counts:
-            df[tok] += 1
+    for row in rows:
+        df.update(row[4].keys())
 
     query_tf = Counter(query_tokens)
     hits: list[SearchHit] = []
-    for (filename, filepath, chunk_index, text, _, emb_json), doc_tf in zip(
-        rows, parsed_counts
-    ):
+    for filename, filepath, chunk_index, text, doc_tf, emb in rows:
         lexical_score = 0.0
         doc_len = max(1, sum(doc_tf.values()))
         for tok, q_cnt in query_tf.items():
@@ -277,8 +306,8 @@ def search_documents(
                 lexical_score += tf * idf * q_cnt
 
         dense_score = 0.0
-        if query_emb and emb_json:
-            dense_score = max(0.0, _cosine_dense(query_emb, json.loads(emb_json)))
+        if query_emb and emb:
+            dense_score = max(0.0, _cosine_dense(query_emb, emb))
 
         score = lexical_score + (2.0 * dense_score if dense_score > 0 else 0.0)
         if score > 0:

@@ -62,7 +62,52 @@ def init_memory_db(db_path: Path) -> None:
             )
             """
         )
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(chat_history)")]
+        if "conversation_id" not in columns:
+            conn.execute(
+                "ALTER TABLE chat_history ADD COLUMN conversation_id INTEGER NOT NULL DEFAULT 1"
+            )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY, title TEXT NOT NULL)"
+        )
+        conn.execute("INSERT OR IGNORE INTO conversations (id, title) VALUES (1, 'General')")
         conn.commit()
+
+
+def list_conversations(db_path: Path) -> list[dict[str, Any]]:
+    init_memory_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute("SELECT id, title FROM conversations ORDER BY id DESC").fetchall()
+    return [{"id": r[0], "title": r[1]} for r in rows]
+
+
+def create_conversation(db_path: Path) -> int:
+    init_memory_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        new_id = conn.execute("SELECT MAX(id) + 1 FROM conversations").fetchone()[0]
+        conn.execute("INSERT INTO conversations (id, title) VALUES (?, 'Nueva')", (new_id,))
+    return int(new_id)
+
+
+def delete_conversation(db_path: Path, conversation_id: int) -> None:
+    init_memory_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("DELETE FROM chat_history WHERE conversation_id = ?", (conversation_id,))
+        conn.execute("DELETE FROM conversations WHERE id = ? AND id != 1", (conversation_id,))
+
+
+def search_history(db_path: Path, query: str) -> list[dict[str, Any]]:
+    init_memory_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT h.conversation_id, c.title, h.content FROM chat_history h
+            JOIN conversations c ON c.id = h.conversation_id
+            WHERE h.content LIKE ? ORDER BY h.id DESC LIMIT 20
+            """,
+            (f"%{query}%",),
+        ).fetchall()
+    return [{"id": r[0], "title": r[1], "snippet": r[2][:160]} for r in rows]
 
 
 def save_note(db_path: Path, content: str) -> dict[str, Any]:
@@ -215,28 +260,36 @@ def learning_stats(db_path: Path) -> dict[str, Any]:
 
 
 def save_chat_message(
-    db_path: Path, role: str, content: str, intent: str | None = None
+    db_path: Path, role: str, content: str, intent: str | None = None, conversation_id: int = 1
 ) -> None:
     init_memory_db(db_path)
     with sqlite3.connect(db_path) as conn:
         conn.execute(
-            "INSERT INTO chat_history (role, content, intent) VALUES (?, ?, ?)",
-            (role, content, intent),
+            "INSERT INTO chat_history (role, content, intent, conversation_id) VALUES (?, ?, ?, ?)",
+            (role, content, intent, conversation_id),
         )
+        if role == "user":  # la primera pregunta da nombre a la conversación
+            conn.execute(
+                "UPDATE conversations SET title = ? WHERE id = ? AND title = 'Nueva'",
+                (content[:40], conversation_id),
+            )
         conn.commit()
 
 
-def get_chat_history(db_path: Path, limit: int = 20) -> list[dict[str, Any]]:
+def get_chat_history(
+    db_path: Path, limit: int = 20, conversation_id: int = 1
+) -> list[dict[str, Any]]:
     init_memory_db(db_path)
     with sqlite3.connect(db_path) as conn:
         rows = conn.execute(
             """
             SELECT id, role, content, intent, created_at
             FROM chat_history
+            WHERE conversation_id = ?
             ORDER BY id DESC
             LIMIT ?
             """,
-            (limit,),
+            (conversation_id, limit),
         ).fetchall()
     rows.reverse()
     return [
@@ -251,10 +304,48 @@ def get_chat_history(db_path: Path, limit: int = 20) -> list[dict[str, Any]]:
     ]
 
 
-def clear_chat_history(db_path: Path) -> None:
+def init_suggestions_db(db_path: Path) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS suggestions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.commit()
+
+
+def save_suggestion(db_path: Path, kind: str, content: str) -> None:
+    init_suggestions_db(db_path)
+    clean = content.strip()
+    if not clean:
+        raise ValueError("El mensaje no puede estar vacío.")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO suggestions (kind, content) VALUES (?, ?)", (kind, clean)
+        )
+        conn.commit()
+
+
+def list_suggestions(db_path: Path, limit: int = 30) -> list[dict[str, Any]]:
+    init_suggestions_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT id, kind, content, created_at FROM suggestions ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [{"id": r[0], "kind": r[1], "content": r[2], "created_at": r[3]} for r in rows]
+
+
+def clear_chat_history(db_path: Path, conversation_id: int = 1) -> None:
     init_memory_db(db_path)
     with sqlite3.connect(db_path) as conn:
-        conn.execute("DELETE FROM chat_history")
+        conn.execute("DELETE FROM chat_history WHERE conversation_id = ?", (conversation_id,))
         conn.commit()
 
 

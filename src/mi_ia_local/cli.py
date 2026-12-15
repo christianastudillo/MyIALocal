@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 
 import uvicorn
 
 from .agent import PersonalAssistant
-from .config import Settings
+from .config import Settings, default_base_dir
+from .extras import load_env_file
 from .neural_net import train_intent_model
 from .tools import get_system_info
 from .voice import voice_capabilities
@@ -32,10 +34,17 @@ def main() -> None:
     sub.add_parser("doctor", help="Muestra el diagnóstico del sistema y modelos")
 
     args = parser.parse_args()
+    load_env_file(default_base_dir() / "data" / "config.env")
     settings = Settings()
     settings.ensure_dirs()
 
     if args.command == "serve":
+        if args.host != "127.0.0.1":
+            if not os.environ.get("NATHALY_PASSWORD"):
+                parser.error("Para abrirla a tu red define NATHALY_PASSWORD en data/config.env")
+            os.environ.setdefault(
+                "NATHALY_ALLOWED_HOSTS", "*" if args.host == "0.0.0.0" else args.host
+            )
         uvicorn.run(
             "mi_ia_local.web:app",
             host=args.host,

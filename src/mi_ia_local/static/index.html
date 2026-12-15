@@ -607,6 +607,147 @@
       .nav-btn { padding: 5px 10px; font-size: 12px; }
       .map-legend { display: none; }
     }
+
+    /* ==================== LIQUID GLASS (mismos colores del tema) ==================== */
+    :root {
+      --glass: linear-gradient(145deg, rgba(124,232,255,0.13), rgba(11,34,54,0.38) 42%, rgba(7,22,36,0.55));
+      --glass-edge: inset 0 1px 0 rgba(230,247,255,0.20), inset 0 -1px 0 rgba(56,217,255,0.10);
+      --glass-shadow: 0 10px 34px rgba(0,0,0,0.42);
+      --glass-blur: blur(22px) saturate(170%);
+    }
+    header {
+      margin: 10px 12px 0;
+      height: 56px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0 10px 0 18px;
+    }
+    header, .composer-box, .card, .msg.user, .msg.assistant, .teach-drawer,
+    .learn-panel, .map-info-card, .map-legend, .hud-btn, .chip-btn, .pill-select {
+      background: var(--glass);
+      -webkit-backdrop-filter: var(--glass-blur);
+      backdrop-filter: var(--glass-blur);
+      box-shadow: var(--glass-edge), var(--glass-shadow);
+    }
+    nav { min-width: 0; padding: 4px; box-shadow: var(--glass-edge); }
+    .nav-btn.active { box-shadow: var(--glass-edge), inset 0 0 0 1px rgba(56,217,255,0.35); }
+    .card { border-radius: 28px; padding: 20px; }
+    .learn-panel, .map-info-card { border-radius: 26px; }
+    .hud-btn.active, .hud-btn:hover { border-color: var(--border-strong); }
+    .teach-drawer { border-radius: 24px; }
+    .teach-drawer select, .teach-drawer input { border-radius: 999px; }
+
+    /* Chat: tú a la derecha, Nathaly a la izquierda */
+    #tab-chat { position: relative; }
+    #chat-scroll { padding-bottom: 130px; }
+    #chat-log { max-width: 820px; }
+    .msg-wrap { animation: rise 0.28s ease-out; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+    .reply-ref { display: none; }
+    .msg.user, .msg.assistant {
+      width: fit-content;
+      padding: 11px 18px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+    }
+    .msg.user {
+      max-width: 78%;
+      border-bottom-right-radius: 8px;
+      border-color: var(--border-strong);
+      background: linear-gradient(145deg, rgba(124,232,255,0.30), rgba(14,165,233,0.20) 55%, rgba(11,34,54,0.62));
+    }
+    .msg-wrap.assistant { position: relative; padding-left: 40px; }
+    .msg-wrap.assistant::before {
+      content: "AI";
+      position: absolute;
+      left: 0;
+      top: 6px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--cyan-bright);
+      background: var(--glass);
+      box-shadow: var(--glass-edge), 0 0 12px rgba(56,217,255,0.25);
+    }
+    .msg.assistant { max-width: 88%; border-bottom-left-radius: 8px; }
+    .msg code {
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 12.5px;
+      background: rgba(2,7,14,0.7);
+      border-radius: 6px;
+      padding: 1px 5px;
+    }
+    .msg pre {
+      margin: 8px 0;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(2,7,14,0.85);
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .msg pre code { background: none; padding: 0; }
+    .msg.assistant { min-width: 0; }
+
+    /* Barra de escritura flotante */
+    .composer-outer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 18px 14px;
+      background: linear-gradient(to top, var(--bg) 30%, transparent);
+      pointer-events: none;
+    }
+    .composer-outer .container { max-width: 820px; pointer-events: auto; }
+    .composer-box { padding: 7px 8px 7px 20px; }
+    button.primary { box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 0 14px rgba(56,217,255,0.28); }
+    .composer-hint { gap: 8px; }
+    #lock-hint { flex: 1; }
+    .pill-select {
+      color: var(--cyan-bright);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      max-width: 190px;
+      outline: none;
+      cursor: pointer;
+    }
+    .pill-select option { background: #071624; color: var(--text); }
+    textarea.field { border-radius: 22px; min-height: 96px; resize: vertical; font-family: inherit; }
+    .help-text { font-size: 13.5px; line-height: 1.65; color: var(--text); margin: 0; padding-left: 18px; }
+    .task-half { flex: 1; min-width: 160px; width: auto; }
+    .task-label { display: flex; gap: 10px; align-items: flex-start; min-width: 0; word-break: break-word; }
+    .task-label input { accent-color: var(--cyan); margin-top: 3px; }
+    .task-label small { display: block; color: var(--muted); font-size: 11.5px; }
+    .task-label.done span { opacity: 0.5; text-decoration: line-through; }
+    .summary { white-space: pre-wrap; font-size: 13px; line-height: 1.6; }
+    a.chip-btn { text-decoration: none; }
+    input[type="time"], input[type="datetime-local"] { color-scheme: dark; }
+    .search-panel { position: absolute; z-index: 6; top: 10px; left: 0; right: 0; margin: 0 auto; width: min(680px, calc(100% - 24px)); max-height: 60%; overflow-y: auto; }
+    .search-panel[hidden] { display: none; }
+    .composer-hint { flex-wrap: wrap; }
+    #conv-select { max-width: 150px; }
+    .web-toggle[aria-pressed="false"] { filter: grayscale(1); opacity: 0.5; }
+    .web-toggle[aria-pressed="true"] { background: var(--cyan-soft); }
+    .thumb { display: block; max-width: 200px; max-height: 160px; border-radius: 14px; margin-bottom: 8px; }
+    .today { margin-top: 20px; text-align: left; white-space: pre-wrap; font-size: 13px; color: var(--text); }
+    @media (max-width: 680px) { .composer-box { gap: 2px; padding-left: 14px; } .composer-box .ghost { padding: 6px 4px; } #conv-select, #model-select { max-width: 110px; } }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { .msg-wrap, .ai-orb svg { animation: none; } }
+
+    @media (max-width: 680px) {
+      header { margin: 8px 8px 0; padding: 0 6px 0 12px; }
+      .brand > span:nth-child(3) { display: none; }
+      #lock-hint { display: none; }
+      .composer-hint { justify-content: flex-end; }
+    }
   </style>
 </head>
 <body>
@@ -619,29 +760,88 @@
     </div>
     <nav>
       <button class="nav-btn active" onclick="switchTab('chat', this)">Chat</button>
+      <button class="nav-btn" onclick="switchTab('tasks', this)">Tareas</button>
       <button class="nav-btn" onclick="switchTab('docs', this)">Documentos</button>
       <button class="nav-btn" onclick="switchTab('notes', this)">Notas</button>
       <button class="nav-btn" onclick="switchTab('map', this)">Mapa 3D</button>
+      <button class="nav-btn" onclick="switchTab('help', this)">Sugerencias</button>
     </nav>
   </header>
 
   <main>
     <!-- CHAT -->
     <section id="tab-chat" class="tab-panel active">
+      <div id="search-panel" class="search-panel card" hidden>
+        <input id="search-input" class="field" type="search" placeholder="Buscar en tus chats" oninput="searchChats(this.value)">
+        <div id="search-results"></div>
+      </div>
       <div id="chat-scroll" class="scroll-area">
         <div id="chat-log" class="container chat-stack"></div>
       </div>
       <div class="composer-outer">
         <div class="container">
           <div id="composer-box" class="composer-box">
-            <span class="prompt-prefix">Prompt:</span>
             <input id="chat-input" type="text" placeholder="Escribe a Nathaly..." onkeydown="if(event.key==='Enter') sendChat()" />
+            <button class="ghost" onclick="document.getElementById('image-input').click()" title="Adjuntar imagen" aria-label="Adjuntar imagen">🖼️</button>
+            <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="attachImage(this)">
+            <button id="web-btn" class="ghost web-toggle" onclick="toggleWeb()" title="Buscar en internet" aria-label="Buscar en internet" aria-pressed="false">🌐</button>
             <button id="mic-btn" class="ghost" onclick="dictateBrowser()" title="Dictar por voz">🎙️</button>
             <button id="send-btn" class="primary" onclick="sendChat()">Go</button>
           </div>
           <div class="composer-hint">
-            <span id="lock-hint">100% local · aprende de tu forma de uso</span>
+            <select id="conv-select" class="pill-select" aria-label="Conversación" onchange="openConversation(Number(this.value))"></select>
+            <button class="icon-btn" onclick="newConversation()" title="Nueva conversación">＋</button>
+            <button class="icon-btn" onclick="deleteConversation()" title="Borrar conversación">🗑</button>
+            <button class="icon-btn" onclick="toggleSearch()" title="Buscar en chats">🔍</button>
+            <span id="lock-hint"></span>
+            <select id="model-select" class="pill-select" title="Modelo de lenguaje" aria-label="Modelo de lenguaje" onchange="chooseModel(this.value)">
+              <option value="">Modelo automático</option>
+            </select>
             <button class="icon-btn" onclick="clearChat()">Limpiar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAREAS -->
+    <section id="tab-tasks" class="tab-panel">
+      <div class="scroll-area">
+        <div class="container">
+          <div class="card">
+            <h3>Nueva tarea</h3>
+            <div class="row">
+              <input id="task-title" class="field" type="text" maxlength="200" placeholder="Tarea" onkeydown="if(event.key==='Enter') addTaskUI()" />
+              <input id="task-project" class="field task-half" type="text" maxlength="60" placeholder="Proyecto" />
+              <input id="task-due" class="field task-half" type="datetime-local" aria-label="Fecha límite" />
+              <select id="task-priority" class="pill-select" aria-label="Prioridad">
+                <option value="alta">Urgente</option>
+                <option value="media" selected>Normal</option>
+                <option value="baja">Baja</option>
+              </select>
+              <button class="primary" onclick="addTaskUI()">Guardar</button>
+            </div>
+          </div>
+          <div class="card"><h3>Tareas</h3><div id="tasks-list"></div></div>
+          <div class="card">
+            <h3>Resumen semanal</h3>
+            <div id="tasks-summary" class="summary"></div>
+            <div class="row" style="margin-top:12px;">
+              <a class="chip-btn" href="/api/tasks.ics" download>Exportar a calendario</a>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Avisos</h3>
+            <div class="row">
+              <button id="notify-btn" class="secondary" onclick="toggleNotify()">Activar</button>
+              <label>De <input id="notify-from" class="pill-select" type="time" value="07:00" onchange="saveNotify()"></label>
+              <label>a <input id="notify-to" class="pill-select" type="time" value="22:00" onchange="saveNotify()"></label>
+              <select id="notify-lead" class="pill-select" aria-label="Anticipación" onchange="saveNotify()">
+                <option value="10">10 min antes</option>
+                <option value="30" selected>30 min antes</option>
+                <option value="60">1 hora antes</option>
+                <option value="1440">1 día antes</option>
+              </select>
+            </div>
           </div>
         </div>
       </div>
@@ -652,17 +852,18 @@
       <div class="scroll-area">
         <div class="container">
           <div class="card">
-            <h3>Subir documento (.txt, .md, .pdf, .py, .csv)</h3>
+            <h3>Subir documento</h3>
             <div class="row">
-              <input id="doc-file" class="field" style="flex:1" type="file" />
+              <input id="doc-file" class="field" style="flex:1" type="file" accept=".txt,.md,.py,.json,.csv,.pdf,.log,.docx,.pptx,.xlsx" />
               <button class="primary" onclick="uploadDoc()">Indexar</button>
               <button class="secondary" onclick="syncDocs()">Sincronizar</button>
             </div>
           </div>
           <div class="card">
-            <h3>Base de documentos local</h3>
+            <h3>Documentos</h3>
             <div id="docs-list"></div>
           </div>
+          <div id="study-card" class="card" hidden><h3>Estudio</h3><div id="study-output" class="msg"></div></div>
         </div>
       </div>
     </section>
@@ -674,13 +875,35 @@
           <div class="card">
             <h3>Nueva nota</h3>
             <div class="row">
-              <input id="note-input" class="field" style="flex:1" type="text" placeholder="Ej. Revisar apuntes el sábado..." />
+              <input id="note-input" class="field" style="flex:1" type="text" placeholder="Nota" />
               <button class="primary" onclick="addNote()">Guardar</button>
             </div>
           </div>
           <div class="card">
-            <h3>Memoria persistente</h3>
+            <h3>Notas</h3>
             <div id="notes-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AYUDA Y SUGERENCIAS -->
+    <section id="tab-help" class="tab-panel">
+      <div class="scroll-area">
+        <div class="container">
+          <div class="card">
+            <h3>Sugerencia o problema</h3>
+            <div class="row" style="margin-bottom:10px;">
+              <select id="sug-kind" class="pill-select" aria-label="Tipo">
+                <option value="sugerencia">Sugerencia</option>
+                <option value="problema">Problema</option>
+              </select>
+            </div>
+            <textarea id="sug-text" class="field" maxlength="2000" placeholder="Escribe aquí..."></textarea>
+            <div class="row" style="margin-top:10px;justify-content:flex-end;">
+              <button class="primary" onclick="sendSuggestion()">Guardar</button>
+            </div>
+            <div id="sug-list"></div>
           </div>
         </div>
       </div>
@@ -696,9 +919,6 @@
             <button class="hud-btn" onclick="triggerFlowWave()">⚡ Simular señal</button>
             <button class="hud-btn" onclick="resetCamera3D()">⌖ Centrar</button>
             <button id="btn-learn-drawer" class="hud-btn" onclick="toggleLearnPanel()">🎓 Aprendizaje</button>
-          </div>
-          <div class="map-legend">
-            Arrastra para girar 360° · Zoom con rueda/pellizco · Toca un nodo
           </div>
         </div>
 
@@ -745,9 +965,7 @@
       document.querySelectorAll('.chip-btn').forEach(b => b.disabled = busy);
       box.classList.toggle('locked', busy);
       sendBtn.textContent = busy ? '...' : 'Go';
-      hint.textContent = busy
-        ? 'Nathaly está respondiendo... envío bloqueado hasta completar'
-        : '100% local · aprende de tu forma de uso';
+      hint.textContent = busy ? 'Respondiendo...' : '';
 
       if (!busy) input.focus();
     }
@@ -759,6 +977,8 @@
       btn.classList.add('active');
       if (id === 'docs') loadDocs();
       if (id === 'notes') loadNotes();
+      if (id === 'tasks') loadTasks();
+      if (id === 'help') loadSuggestions();
       if (id === 'map') {
         resizeCanvas3D();
         updateMapLiveText();
@@ -766,18 +986,52 @@
       }
     }
 
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Formato ligero y seguro: primero se escapa todo, luego código y negritas.
+    function renderText(el, text) {
+      el.innerHTML = String(text).split('```').map((part, i) => {
+        if (i % 2) return `<pre><code>${escapeHtml(part.replace(/^[\w+#-]*\n/, '').replace(/\n$/, ''))}</code></pre>`;
+        if (i > 0) part = part.replace(/^\n+/, '');
+        part = part.replace(/\n+(?=$)/, '');
+        return escapeHtml(part)
+          .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+          .replace(/^#{1,4} (.+)$/gm, '<b>$1</b>');
+      }).join('');
+    }
+
+    let selectedModel = '';
+    try { selectedModel = localStorage.getItem('nathaly-model') || ''; } catch {}
+
+    function chooseModel(name) {
+      selectedModel = name;
+      try { localStorage.setItem('nathaly-model', name); } catch {}
+      loadStatus();
+    }
+
+    function fillModels(ollama) {
+      const select = document.getElementById('model-select');
+      const models = (ollama.models || []).filter(m => !m.includes('embed'));
+      if (selectedModel && ollama.available && !models.includes(selectedModel)) selectedModel = '';
+      select.innerHTML = '<option value="">Modelo automático</option>' +
+        models.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+      select.value = selectedModel;
+    }
+
     async function loadStatus() {
       try {
         const res = await fetch('/api/status');
         const data = await res.json();
         lastStatusData = data;
-        const sys = data.system;
         const ol = data.ollama;
         const dot = document.getElementById('status-dot');
         dot.classList.toggle('ok', Boolean(ol.available));
-        const gpu = sys.cuda_available ? 'CUDA' : 'CPU';
-        const llm = ol.available ? (ol.configured_model || 'Ollama') : 'Offline';
-        document.getElementById('status-chip').textContent = `${llm} · ${gpu} · ${data.documents_count} docs`;
+        fillModels(ol);
+        const llm = ol.available ? (selectedModel || ol.configured_model || 'Ollama') : 'Offline';
+        document.getElementById('status-chip').textContent = llm;
         updateMapLiveText();
       } catch {
         document.getElementById('status-chip').textContent = 'Sin conexión';
@@ -802,10 +1056,9 @@
             <span>AI</span>
           </div>
           <h2>Nathaly</h2>
-          <p>Asistente local privada. Se adapta y aprende de tu forma de uso.</p>
           <div class="quick-chips">
-            <button class="chip-btn" onclick="quickAsk('¿Qué GPU y memoria tengo disponible?')">Estado del equipo</button>
-            <button class="chip-btn" onclick="quickAsk('Prefiero respuestas directas y técnicas')">Enseñar estilo</button>
+            <button class="chip-btn" onclick="quickAsk('¿Qué GPU y memoria tengo disponible?')">Mi equipo</button>
+            <button class="chip-btn" onclick="quickAsk('¿Qué tareas tengo pendientes?')">Mis pendientes</button>
             <button class="chip-btn" onclick="quickAsk('Guarda una nota: probar Nathaly hoy')">Guardar nota</button>
           </div>
         </div>
@@ -818,7 +1071,7 @@
       sendChat();
     }
 
-    function appendUserBubble(content) {
+    function appendUserBubble(content, images = []) {
       const log = document.getElementById('chat-log');
       const empty = log.querySelector('.empty-state');
       if (empty) empty.remove();
@@ -828,6 +1081,13 @@
       const msg = document.createElement('div');
       msg.className = 'msg user';
       msg.textContent = content;
+      for (const data of images) {
+        const img = document.createElement('img');
+        img.className = 'thumb';
+        img.src = 'data:image/*;base64,' + data;
+        img.alt = 'Imagen adjunta';
+        msg.prepend(img);
+      }
       wrap.appendChild(msg);
       log.appendChild(wrap);
       scrollToBottom();
@@ -848,9 +1108,9 @@
       const msg = document.createElement('div');
       msg.className = 'msg assistant';
       if (initialContent) {
-        msg.textContent = initialContent;
+        renderText(msg, initialContent);
       } else {
-        msg.innerHTML = `<span class="thinking"><span class="dots"><span></span><span></span><span></span></span> Nathaly procesando...</span>`;
+        msg.innerHTML = `<span class="thinking"><span class="dots"><span></span><span></span><span></span></span></span>`;
       }
       wrap.appendChild(msg);
 
@@ -867,16 +1127,12 @@
       metaDiv.innerHTML = '';
       const predictedIntent = (meta && meta.intent && meta.intent.intent) ? meta.intent.intent : 'chat_general';
 
-      if (meta && meta.intent) {
+      // Solo se muestran las acciones que cambian datos (notas, tareas, preferencias).
+      const actions = ((meta && meta.tools) || []).filter(x => /guardada|existente|aprendida/.test(x));
+      if (actions.length) {
         const t = document.createElement('span');
         t.className = 'tag';
-        t.textContent = `${meta.intent.intent} · ${Math.round((meta.intent.confidence || 0) * 100)}%`;
-        metaDiv.appendChild(t);
-      }
-      if (meta && meta.tools && meta.tools.length) {
-        const t = document.createElement('span');
-        t.className = 'tag';
-        t.textContent = meta.tools.join(', ');
+        t.textContent = actions.join(', ');
         metaDiv.appendChild(t);
       }
       if (meta && meta.sources && meta.sources.length) {
@@ -893,6 +1149,19 @@
         speakBtn.title = 'Escuchar';
         speakBtn.onclick = () => speakLocal(fullText);
         metaDiv.appendChild(speakBtn);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'icon-btn';
+        copyBtn.textContent = '📋';
+        copyBtn.title = 'Copiar respuesta';
+        copyBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(fullText);
+            copyBtn.textContent = '✓';
+          } catch { copyBtn.textContent = '✕'; }
+          setTimeout(() => { copyBtn.textContent = '📋'; }, 1500);
+        };
+        metaDiv.appendChild(copyBtn);
       }
       if (userText && fullText) {
         const upBtn = document.createElement('button');
@@ -962,12 +1231,13 @@
     }
 
     async function loadHistory() {
-      const res = await fetch('/api/history');
+      const res = await fetch('/api/history?conversation_id=' + conversationId);
       const data = await res.json();
       const log = document.getElementById('chat-log');
       log.innerHTML = '';
       if (!data.messages.length) {
         renderEmptyState();
+        showToday();
         return;
       }
       let lastUserMsg = '';
@@ -991,7 +1261,10 @@
 
       input.value = '';
       setSendingState(true);
-      appendUserBubble(text);
+      const images = pendingImages;
+      pendingImages = [];
+      paintAttachment();
+      appendUserBubble(text, images);
       const { wrap, msg, metaDiv } = createAssistantBubble(text, '');
 
       let accText = '';
@@ -1002,7 +1275,7 @@
         const res = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text })
+          body: JSON.stringify({ message: text, model: selectedModel || null, conversation_id: conversationId, images, web: webOn })
         });
         if (!res.ok || !res.body) {
           throw new Error(`HTTP ${res.status} al comunicarse con Nathaly.`);
@@ -1030,21 +1303,23 @@
                 startedTokens = true;
               }
               accText += ev.token;
-              msg.textContent = accText;
+              renderText(msg, accText);
               scrollToBottom();
             } else if (ev.type === 'error') {
               throw new Error(ev.error || 'Error interno en el flujo.');
             } else if (ev.type === 'done') {
               latestMeta = ev;
               if (!startedTokens && ev.reply) {
-                msg.textContent = ev.reply;
+                renderText(msg, ev.reply);
                 accText = ev.reply;
               }
             }
           }
         }
         fillAssistantMeta(wrap, metaDiv, latestMeta, text, accText);
+        checkReminders();
         loadStatus();
+        loadConversations();
       } catch (err) {
         msg.textContent = '⚠️ No pude procesar el mensaje: ' + err.message;
       } finally {
@@ -1054,7 +1329,7 @@
 
     async function clearChat() {
       if (isSending) return;
-      await fetch('/api/history', { method: 'DELETE' });
+      await fetch('/api/history?conversation_id=' + conversationId, { method: 'DELETE' });
       loadHistory();
     }
 
@@ -1066,8 +1341,14 @@
       });
     }
 
-    function dictateBrowser() {
+    let recorder = null;
+
+    async function dictateBrowser() {
       if (isSending) return;
+      // Con faster-whisper instalado, el audio se transcribe en tu PC.
+      if (lastStatusData?.voice?.stt_whisper_ready && window.MediaRecorder && navigator.mediaDevices) {
+        return recordLocal();
+      }
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
         alert('Tu navegador no soporta dictado directo. Usa Chrome o Edge.');
@@ -1081,12 +1362,131 @@
       rec.start();
     }
 
+    async function recordLocal() {
+      const mic = document.getElementById('mic-btn');
+      if (recorder) { recorder.stop(); return; }
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch { alert('No se pudo usar el micrófono.'); return; }
+      const parts = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = e => parts.push(e.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        recorder = null;
+        mic.textContent = '⏳';
+        const fd = new FormData();
+        fd.append('file', new Blob(parts), 'voz.webm');
+        const data = await (await fetch('/api/voice/transcribe', { method: 'POST', body: fd })).json();
+        mic.textContent = '🎙️';
+        if (data.ok) document.getElementById('chat-input').value = data.text;
+        else alert(data.error);
+      };
+      recorder.start();
+      mic.textContent = '⏹️';
+    }
+
+    // ==================== CONVERSACIONES, IMÁGENES, WEB Y ESTUDIO ====================
+    let conversationId = 1;
+    try { conversationId = Number(localStorage.getItem('nathaly-conv')) || 1; } catch {}
+    let pendingImages = [];
+    let webOn = false;
+    let studyDocs = [];
+
+    async function loadConversations() {
+      const { conversations } = await (await fetch('/api/conversations')).json();
+      if (!conversations.some(c => c.id === conversationId)) conversationId = 1;
+      const select = document.getElementById('conv-select');
+      select.innerHTML = conversations.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('');
+      select.value = String(conversationId);
+    }
+
+    async function openConversation(id) {
+      if (isSending) return loadConversations();
+      conversationId = id;
+      try { localStorage.setItem('nathaly-conv', id); } catch {}
+      await loadConversations();
+      await loadHistory();
+      scrollToBottom();
+    }
+
+    async function newConversation() {
+      if (isSending) return;
+      const { id } = await (await fetch('/api/conversations', { method: 'POST' })).json();
+      openConversation(id);
+    }
+
+    async function deleteConversation() {
+      if (isSending || !confirm('¿Borrar esta conversación?')) return;
+      if (conversationId === 1) return clearChat();
+      await fetch('/api/conversations/' + conversationId, { method: 'DELETE' });
+      openConversation(1);
+    }
+
+    function toggleSearch() {
+      const panel = document.getElementById('search-panel');
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) document.getElementById('search-input').focus();
+    }
+
+    async function searchChats(q) {
+      const { results } = await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
+      document.getElementById('search-results').innerHTML = results.map(r =>
+        `<div class="list-item" style="cursor:pointer" onclick="openConversation(${r.id}); toggleSearch()"><span><b>${escapeHtml(r.title)}</b><br>${escapeHtml(r.snippet)}</span></div>`
+      ).join('');
+    }
+
+    function paintAttachment() {
+      document.getElementById('lock-hint').textContent = pendingImages.length ? `${pendingImages.length} imagen(es) adjunta(s)` : '';
+    }
+
+    function attachImage(input) {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      if (file.size > 6 * 1024 * 1024 || pendingImages.length >= 3) return alert('Máximo 3 imágenes de 6 MB.');
+      const reader = new FileReader();
+      reader.onload = () => { pendingImages.push(reader.result.split(',')[1]); paintAttachment(); };
+      reader.readAsDataURL(file);
+    }
+
+    function toggleWeb() {
+      webOn = !webOn;
+      const btn = document.getElementById('web-btn');
+      btn.setAttribute('aria-pressed', webOn);
+    }
+
+    async function study(index, kind) {
+      const out = document.getElementById('study-output');
+      document.getElementById('study-card').hidden = false;
+      out.textContent = 'Generando...';
+      const res = await fetch('/api/study', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filepath: studyDocs[index].filepath, kind, model: selectedModel || null })
+      });
+      const data = await res.json();
+      renderText(out, res.ok ? data.text : data.detail);
+      out.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    async function showToday() {
+      const { summary } = await (await fetch('/api/today')).json();
+      const empty = document.querySelector('.empty-state');
+      if (!summary || !empty) return;
+      const card = document.createElement('div');
+      card.className = 'card today';
+      card.textContent = summary;
+      empty.appendChild(card);
+    }
+
     async function loadDocs() {
       const res = await fetch('/api/documents');
       const data = await res.json();
       const box = document.getElementById('docs-list');
+      studyDocs = data.documents;
       box.innerHTML = data.documents.length
-        ? data.documents.map(d => `<div class="list-item"><span>${d.filename}</span><span style="color:var(--muted)">${d.chunk_count} fragmentos</span></div>`).join('')
+        ? data.documents.map((d, i) => `<div class="list-item"><span>${escapeHtml(d.filename)}</span><span class="row">${['resumen', 'preguntas', 'tarjetas'].map(k => `<button class="chip-btn" onclick="study(${i}, '${k}')">${k}</button>`).join('')}</span></div>`).join('')
         : '<div style="color:var(--muted);font-size:13px;">No hay documentos indexados aún.</div>';
     }
 
@@ -1095,7 +1495,11 @@
       if (!fileInput.files.length) return;
       const fd = new FormData();
       fd.append('file', fileInput.files[0]);
-      await fetch('/api/documents/upload', { method: 'POST', body: fd });
+      const res = await fetch('/api/documents/upload', { method: 'POST', body: fd });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || 'No se pudo subir el documento.');
+      }
       fileInput.value = '';
       loadDocs();
       loadStatus();
@@ -1112,7 +1516,7 @@
       const data = await res.json();
       const box = document.getElementById('notes-list');
       box.innerHTML = data.notes.length
-        ? data.notes.map(n => `<div class="list-item"><span><b>#${n.id}</b> ${n.content}</span><button class="secondary" onclick="delNote(${n.id})">Eliminar</button></div>`).join('')
+        ? data.notes.map(n => `<div class="list-item"><span><b>#${n.id}</b> ${escapeHtml(n.content)}</span><button class="secondary" onclick="delNote(${n.id})">Eliminar</button></div>`).join('')
         : '<div style="color:var(--muted);font-size:13px;">Sin notas todavía.</div>';
     }
 
@@ -1133,6 +1537,135 @@
       await fetch('/api/notes/' + id, { method: 'DELETE' });
       loadNotes();
       loadStatus();
+    }
+
+    function renderSuggestions(items) {
+      document.getElementById('sug-list').innerHTML = items
+        .map(x => `<div class="list-item"><span>${escapeHtml(x.content)}</span><span class="tag">${escapeHtml(x.kind)}</span></div>`)
+        .join('');
+    }
+
+    async function loadSuggestions() {
+      const res = await fetch('/api/suggestions');
+      renderSuggestions((await res.json()).suggestions);
+    }
+
+    async function sendSuggestion() {
+      const box = document.getElementById('sug-text');
+      const content = box.value.trim();
+      if (content.length < 3) return;
+      const res = await fetch('/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: document.getElementById('sug-kind').value, content })
+      });
+      if (!res.ok) return;
+      box.value = '';
+      renderSuggestions((await res.json()).suggestions);
+    }
+
+    // ==================== TAREAS Y AVISOS ====================
+    async function loadTasks() {
+      const data = await (await fetch('/api/tasks')).json();
+      const names = { alta: 'Urgente', media: 'Normal', baja: 'Baja' };
+      document.getElementById('tasks-list').innerHTML = data.tasks.map(t => `
+        <div class="list-item">
+          <label class="task-label ${t.done ? 'done' : ''}">
+            <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTask(${t.id}, this.checked)">
+            <span>${escapeHtml(t.title)}<small>${escapeHtml([names[t.priority], t.project, (t.due || '').replace('T', ' ')].filter(Boolean).join(' · '))}</small></span>
+          </label>
+          <button class="icon-btn" onclick="removeTask(${t.id})" aria-label="Eliminar">✕</button>
+        </div>`).join('');
+      document.getElementById('tasks-summary').textContent = data.summary;
+    }
+
+    async function addTaskUI() {
+      const title = document.getElementById('task-title');
+      if (!title.value.trim()) return;
+      const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.value,
+          project: document.getElementById('task-project').value,
+          priority: document.getElementById('task-priority').value,
+          due: document.getElementById('task-due').value || null
+        })
+      });
+      if (!res.ok) return;
+      title.value = '';
+      document.getElementById('task-due').value = '';
+      loadTasks();
+      checkReminders();
+    }
+
+    async function toggleTask(id, done) {
+      await fetch('/api/tasks/' + id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ done })
+      });
+      loadTasks();
+    }
+
+    async function removeTask(id) {
+      await fetch('/api/tasks/' + id, { method: 'DELETE' });
+      loadTasks();
+    }
+
+    let notify = { on: false, from: '07:00', to: '22:00', lead: 30, sent: [] };
+    try { Object.assign(notify, JSON.parse(localStorage.getItem('nathaly-notify') || '{}')); } catch {}
+
+    function storeNotify() {
+      try { localStorage.setItem('nathaly-notify', JSON.stringify(notify)); } catch {}
+    }
+
+    function paintNotify() {
+      document.getElementById('notify-btn').textContent = notify.on ? 'Desactivar' : 'Activar';
+      document.getElementById('notify-from').value = notify.from;
+      document.getElementById('notify-to').value = notify.to;
+      document.getElementById('notify-lead').value = String(notify.lead);
+    }
+
+    function saveNotify() {
+      notify.from = document.getElementById('notify-from').value || '00:00';
+      notify.to = document.getElementById('notify-to').value || '23:59';
+      notify.lead = Number(document.getElementById('notify-lead').value);
+      storeNotify();
+      checkReminders();
+    }
+
+    async function toggleNotify() {
+      if (!notify.on) {
+        if (!('Notification' in window) || await Notification.requestPermission() !== 'granted') {
+          alert('El navegador no permitió los avisos.');
+          return;
+        }
+      }
+      notify.on = !notify.on;
+      storeNotify();
+      paintNotify();
+      checkReminders();
+    }
+
+    // Las urgentes avisan aunque estén fuera del horario elegido.
+    async function checkReminders() {
+      if (!notify.on || !('Notification' in window) || Notification.permission !== 'granted') return;
+      const now = new Date();
+      const clock = now.toTimeString().slice(0, 5);
+      const inHours = notify.from <= notify.to
+        ? clock >= notify.from && clock <= notify.to
+        : clock >= notify.from || clock <= notify.to;
+      const { tasks } = await (await fetch('/api/tasks')).json();
+      for (const t of tasks) {
+        const key = `${t.id}|${t.due}`;
+        if (t.done || !t.due || notify.sent.includes(key)) continue;
+        if (new Date(t.due) - now > notify.lead * 60000) continue;
+        if (!inHours && t.priority !== 'alta') continue;
+        new Notification(t.priority === 'alta' ? 'Urgente' : 'Recordatorio', { body: `${t.title} · ${t.due.replace('T', ' ')}` });
+        notify.sent = [...notify.sent, key].slice(-200);
+        storeNotify();
+      }
     }
 
     // ==================== APRENDIZAJE DE NATHALY ====================
@@ -1156,7 +1689,7 @@
       const list = document.getElementById('pref-list');
       list.innerHTML = data.preferences.length
         ? data.preferences.map(p =>
-            `<div class="pref-item"><span>${p.content}</span><button class="icon-btn" onclick="deletePreference(${p.id})">✕</button></div>`
+            `<div class="pref-item"><span>${escapeHtml(p.content)}</span><button class="icon-btn" onclick="deletePreference(${p.id})">✕</button></div>`
           ).join('')
         : '<div style="font-size:12px;color:var(--muted);">Sin preferencias aún. Escríbele qué estilo prefieres o añádelo aquí.</div>';
     }
@@ -1627,7 +2160,10 @@
     resizeCanvas3D();
     requestAnimationFrame(render3D);
     loadStatus();
-    loadHistory();
+    loadConversations().then(loadHistory);
+    paintNotify();
+    checkReminders();
+    setInterval(checkReminders, 60000);
   </script>
 </body>
 </html>

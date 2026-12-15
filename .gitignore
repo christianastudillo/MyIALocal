@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+# Datos personales: no deben subirse a GitHub
+data/memory.db
+data/models/intent_samples.json
+data/config.env
+data/backups/
+data/docs/*
+!data/docs/ejemplo_bienvenida.md

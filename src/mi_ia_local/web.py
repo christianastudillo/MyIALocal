@@ -2,28 +2,55 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import os
+import secrets
 import shutil
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 
 from .agent import PersonalAssistant
-from .config import Settings
+from .config import Settings, default_base_dir
+from .extras import (
+    backup_database,
+    daily_summary,
+    load_env_file,
+    start_windows_reminders,
+)
 from .neural_net import add_custom_sample, train_intent_model
-from .rag import SUPPORTED_EXTENSIONS, index_file, list_documents
+from .rag import SUPPORTED_EXTENSIONS, extract_text_from_file, index_file, list_documents
+from .tasks import (
+    add_task,
+    delete_task,
+    export_ics,
+    list_tasks,
+    set_task_done,
+    weekly_summary,
+)
 from .tools import (
     clear_chat_history,
+    create_conversation,
+    delete_conversation,
+    list_conversations,
+    search_history,
     delete_note,
     delete_preference,
     get_chat_history,
     get_system_info,
     list_notes,
+    list_suggestions,
     save_note,
     save_preference,
+    save_suggestion,
 )
 from .voice import speak_text, transcribe_audio, voice_capabilities
 
@@ -31,6 +58,31 @@ from .voice import speak_text, transcribe_audio, voice_capabilities
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     model: str | None = None
+    conversation_id: int = 1
+    images: list[str] = Field(default_factory=list, max_length=3)
+    web: bool = False
+
+
+class StudyRequest(BaseModel):
+    filepath: str
+    kind: str = Field(pattern="^(resumen|preguntas|tarjetas)$")
+    model: str | None = None
+
+
+class SuggestionRequest(BaseModel):
+    kind: str = Field(default="sugerencia", pattern="^(sugerencia|problema)$")
+    content: str = Field(..., min_length=3, max_length=2000)
+
+
+class TaskRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    project: str = Field(default="", max_length=60)
+    priority: str = Field(default="media", pattern="^(alta|media|baja)$")
+    due: str | None = None
+
+
+class TaskUpdateRequest(BaseModel):
+    done: bool
 
 
 class NoteRequest(BaseModel):
@@ -70,12 +122,57 @@ class SpeakRequest(BaseModel):
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    if settings is None:
+        load_env_file(default_base_dir() / "data" / "config.env")
     cfg = settings or Settings()
     cfg.ensure_dirs()
     assistant = PersonalAssistant(cfg)
     assistant.sync_documents()
 
-    app = FastAPI(title="Nathaly - IA Local", version="0.4.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        # En segundo plano: detectar la GPU y cargar el modelo antes del primer mensaje.
+        backup_database(cfg.db_path)
+        start_windows_reminders(cfg.db_path)
+        threading.Thread(target=get_system_info, args=(cfg,), daemon=True).start()
+        threading.Thread(target=assistant.llm.warm_up, daemon=True).start()
+        yield
+
+    app = FastAPI(title="Nathaly - IA Local", version="0.5.0", lifespan=lifespan)
+    # Solo se aceptan peticiones dirigidas a esta PC (evita ataques de "DNS rebinding").
+    extra = os.environ.get("NATHALY_ALLOWED_HOSTS", "")
+    allowed = ["127.0.0.1", "localhost", "testserver"]
+    allowed += [h.strip() for h in extra.split(",") if h.strip()]
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed)
+    password = os.environ.get("NATHALY_PASSWORD", "")
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        # Otra página web no puede enviar cambios a Nathaly desde tu navegador.
+        origin = request.headers.get("origin")
+        if (
+            request.method not in ("GET", "HEAD", "OPTIONS")
+            and origin
+            and urlsplit(origin).netloc != request.headers.get("host")
+        ):
+            return Response("Origen no permitido.", status_code=403)
+        if password:
+            try:
+                kind, _, value = request.headers.get("authorization", "").partition(" ")
+                given = base64.b64decode(value).decode("utf-8").partition(":")[2]
+                ok = kind.lower() == "basic" and secrets.compare_digest(
+                    given.encode(), password.encode()
+                )
+            except ValueError:
+                ok = False
+            if not ok:
+                return Response(
+                    "Contraseña requerida.",
+                    status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="Nathaly", charset="UTF-8"'},
+                )
+        return await call_next(request)
+
     static_html = Path(__file__).resolve().parent / "static" / "index.html"
 
     @app.get("/", response_class=HTMLResponse)
@@ -99,7 +196,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/chat")
     def chat(req: ChatRequest) -> dict[str, Any]:
         try:
-            return assistant.chat(req.message, model=req.model)
+            return assistant.chat(
+                req.message, model=req.model, conversation_id=req.conversation_id,
+                images=req.images, web=req.web,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -107,10 +207,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def chat_stream(req: ChatRequest) -> StreamingResponse:
         if not req.message.strip():
             raise HTTPException(status_code=400, detail="El mensaje no puede estar vacío.")
+        if sum(map(len, req.images)) > 12 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Las imágenes pesan demasiado.")
 
         def event_stream():
             try:
-                for event in assistant.chat_stream(req.message, model=req.model):
+                for event in assistant.chat_stream(
+                    req.message, model=req.model, conversation_id=req.conversation_id,
+                    images=req.images, web=req.web,
+                ):
                     yield json.dumps(event, ensure_ascii=False) + "\n"
             except Exception as exc:
                 yield json.dumps({"type": "error", "error": str(exc)}, ensure_ascii=False) + "\n"
@@ -118,13 +223,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return StreamingResponse(event_stream(), media_type="application/x-ndjson")
 
     @app.get("/api/history")
-    def history(limit: int = 30) -> dict[str, Any]:
-        return {"messages": get_chat_history(cfg.db_path, limit=limit)}
+    def history(limit: int = 30, conversation_id: int = 1) -> dict[str, Any]:
+        return {"messages": get_chat_history(cfg.db_path, limit, conversation_id)}
 
     @app.delete("/api/history")
-    def delete_history() -> dict[str, Any]:
-        clear_chat_history(cfg.db_path)
+    def delete_history(conversation_id: int = 1) -> dict[str, Any]:
+        clear_chat_history(cfg.db_path, conversation_id)
         return {"ok": True}
+
+    @app.get("/api/conversations")
+    def conversations() -> dict[str, Any]:
+        return {"conversations": list_conversations(cfg.db_path)}
+
+    @app.post("/api/conversations")
+    def new_conversation() -> dict[str, Any]:
+        return {"id": create_conversation(cfg.db_path)}
+
+    @app.delete("/api/conversations/{conversation_id}")
+    def remove_conversation(conversation_id: int) -> dict[str, Any]:
+        delete_conversation(cfg.db_path, conversation_id)
+        return {"ok": True}
+
+    @app.get("/api/search")
+    def search(q: str) -> dict[str, Any]:
+        return {"results": search_history(cfg.db_path, q) if q.strip() else []}
+
+    @app.get("/api/today")
+    def today() -> dict[str, Any]:
+        return {"summary": daily_summary(cfg.db_path)}
+
+    @app.post("/api/study")
+    def study(req: StudyRequest) -> dict[str, Any]:
+        # Solo se leen archivos que ya están indexados.
+        if req.filepath not in {d["filepath"] for d in list_documents(cfg.db_path)}:
+            raise HTTPException(status_code=404, detail="Documento no encontrado.")
+        ask = {
+            "resumen": "Resume el documento en los puntos clave.",
+            "preguntas": "Crea 8 preguntas de examen sobre el documento y pon las respuestas al final.",
+            "tarjetas": "Crea 10 tarjetas de estudio con el formato 'Pregunta: ... / Respuesta: ...'.",
+        }[req.kind]
+        try:
+            text = extract_text_from_file(Path(req.filepath))[:12000]
+            reply = assistant.llm.chat(
+                [{"role": "user", "content": f"{ask}\n\nDOCUMENTO:\n{text}"}],
+                system_prompt="Eres una tutora. Responde en español y usa solo el documento.",
+                model=req.model,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"No se pudo generar: {exc}") from exc
+        return {"text": reply}
 
     @app.get("/api/learning")
     def get_learning() -> dict[str, Any]:
@@ -181,6 +328,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=400,
                 detail=f"Extensión no soportada ({ext}). Usa: {sorted(SUPPORTED_EXTENSIONS)}",
             )
+        file.file.seek(0, os.SEEK_END)
+        size = file.file.tell()
+        file.file.seek(0)
+        if size > cfg.max_upload_mb * 1024 * 1024:
+            raise HTTPException(
+                status_code=413, detail=f"El archivo supera los {cfg.max_upload_mb} MB."
+            )
         dest = cfg.docs_dir / safe_name
         with dest.open("wb") as f:
             shutil.copyfileobj(file.file, f)
@@ -205,6 +359,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not deleted:
             raise HTTPException(status_code=404, detail="Nota no encontrada.")
         return {"ok": True}
+
+    @app.get("/api/tasks")
+    def tasks() -> dict[str, Any]:
+        return {"tasks": list_tasks(cfg.db_path), "summary": weekly_summary(cfg.db_path)}
+
+    @app.post("/api/tasks")
+    def create_task(req: TaskRequest) -> dict[str, Any]:
+        try:
+            task, created = add_task(
+                cfg.db_path, req.title, req.project, req.priority, req.due
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"task": task, "created": created}
+
+    @app.patch("/api/tasks/{task_id}")
+    def update_task(task_id: int, req: TaskUpdateRequest) -> dict[str, Any]:
+        if not set_task_done(cfg.db_path, task_id, req.done):
+            raise HTTPException(status_code=404, detail="Tarea no encontrada.")
+        return {"ok": True}
+
+    @app.delete("/api/tasks/{task_id}")
+    def remove_task(task_id: int) -> dict[str, Any]:
+        if not delete_task(cfg.db_path, task_id):
+            raise HTTPException(status_code=404, detail="Tarea no encontrada.")
+        return {"ok": True}
+
+    @app.get("/api/tasks.ics")
+    def tasks_calendar() -> Response:
+        return Response(
+            export_ics(cfg.db_path),
+            media_type="text/calendar",
+            headers={"Content-Disposition": 'attachment; filename="nathaly-tareas.ics"'},
+        )
+
+    @app.get("/api/suggestions")
+    def suggestions() -> dict[str, Any]:
+        return {"suggestions": list_suggestions(cfg.db_path)}
+
+    @app.post("/api/suggestions")
+    def create_suggestion(req: SuggestionRequest) -> dict[str, Any]:
+        try:
+            save_suggestion(cfg.db_path, req.kind, req.content)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"suggestions": list_suggestions(cfg.db_path)}
 
     @app.get("/api/nn/info")
     def nn_info() -> dict[str, Any]:

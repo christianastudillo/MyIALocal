@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
-def _default_base_dir() -> Path:
+def default_base_dir() -> Path:
     env_dir = os.environ.get("MI_IA_BASE_DIR")
     if env_dir:
         return Path(env_dir).resolve()
@@ -18,7 +18,7 @@ def _default_base_dir() -> Path:
 class Settings:
     """Rutas y parámetros principales del asistente local."""
 
-    base_dir: Path = field(default_factory=_default_base_dir)
+    base_dir: Path = field(default_factory=default_base_dir)
     ollama_url: str = field(
         default_factory=lambda: os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
     )
@@ -28,6 +28,11 @@ class Settings:
     ollama_embed_model: str = field(
         default_factory=lambda: os.environ.get("OLLAMA_EMBED_MODEL", "nomic-embed-text")
     )
+    num_ctx: int = field(
+        default_factory=lambda: int(os.environ.get("OLLAMA_NUM_CTX", "8192"))
+    )
+    history_limit: int = 12
+    max_upload_mb: int = 20
     host: str = "127.0.0.1"
     port: int = 8000
 

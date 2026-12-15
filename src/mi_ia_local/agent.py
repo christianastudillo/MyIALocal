@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from .config import Settings
+from .dates import parse_when
 from .llm import OllamaClient
 from .neural_net import (
     IntentClassifier,
@@ -17,6 +18,8 @@ from .neural_net import (
     train_intent_model,
 )
 from .rag import index_directory, list_documents, search_documents
+from .tasks import add_task, weekly_summary
+from .toolbox import run_tool, tool_specs
 from .tools import (
     get_chat_history,
     get_system_info,
@@ -39,6 +42,14 @@ _AUTO_PREFERENCE_RE = re.compile(
     r"(?:\b(?:prefiero|me gusta que|siempre respondeme|resp[oó]ndeme siempre|h[aá]blame|expl[ií]came siempre|recuerda que (?:yo|prefiero|uso|trabajo)|me llamo|soy)\b.+)",
     re.IGNORECASE,
 )
+
+_ADD_TASK_RE = re.compile(
+    r"^(?:(?:agrega|a[ñn]ade|crea)(?:me)?\s+(?:una\s+)?tarea(?P<u1>\s+urgente)?(?:\s*[:\-])?"
+    r"|(?:nueva\s+)?tarea(?P<u2>\s+urgente)?\s*[:\-])\s+(?P<title>.+)$",
+    re.IGNORECASE,
+)
+
+_ASKS_TASKS_RE = re.compile(r"\b(tareas?|pendientes?|agenda|calendario|proyectos?|urgentes?)\b")
 
 VALID_INTENTS = {
     "buscar_documentos",
@@ -63,6 +74,7 @@ class PersonalAssistant:
             base_url=self.settings.ollama_url,
             model=self.settings.ollama_model,
             embed_model=self.settings.ollama_embed_model,
+            num_ctx=self.settings.num_ctx,
         )
         self._state_lock = threading.Lock()
 
@@ -99,12 +111,38 @@ class PersonalAssistant:
             extra_context.append(f"Nueva preferencia guardada del usuario: {learned_pref}")
 
         norm = normalize_text(message)
+        task_match = _ADD_TASK_RE.match(message.strip())
+        title, due, urgent = "", None, False
+        if task_match:
+            urgent = bool(task_match["u1"] or task_match["u2"])
+            title, due = parse_when(task_match["title"])
+        elif remind := re.match(r"^recu[eé]rdame\s+(.+)$", message.strip(), re.IGNORECASE):
+            title, due = parse_when(remind[1])
+            if not due:
+                title = ""  # sin fecha se guarda como nota, igual que antes
+        if title:
+            task, created = add_task(
+                self.settings.db_path,
+                title,
+                priority="alta" if urgent else "media",
+                due=due,
+            )
+            label = "Tarea guardada" if created else "Tarea ya existente"
+            tool_events.append(f"{label} (#{task['id']})")
+            extra_context.append(f"{label}: {task['title']}")
+        if _ASKS_TASKS_RE.search(norm):
+            extra_context.append(
+                "Tareas del usuario (fecha actual "
+                f"{get_system_info(self.settings)['datetime']}):\n"
+                f"{weekly_summary(self.settings.db_path)}"
+            )
+
         save_match = _SAVE_NOTE_PREFIX.match(norm)
-        if save_match or (
+        if not title and (save_match or (
             intent == "nota_personal"
             and any(w in norm for w in ("guarda", "anota", "apunta", "recuerdame"))
             and not any(w in norm for w in ("cuales", "lista", "muestra", "tengo", "busca"))
-        ):
+        )):
             raw_match = re.match(
                 r"^(?:gu[aá]rda(?:me)?\s+(?:una\s+)?nota(?:\s+que\s+diga)?|anota(?:\s+que)?|apunta(?:\s+que)?|recu[eé]rdame(?:\s+que)?)\s*[:\-]?\s*(.+)$",
                 message.strip(),
@@ -150,7 +188,11 @@ class PersonalAssistant:
         }
 
     def _prepare_turn(
-        self, user_message: str, model: str | None = None
+        self,
+        user_message: str,
+        model: str | None = None,
+        conversation_id: int = 1,
+        images: list[str] | None = None,
     ) -> dict[str, Any]:
         clean_msg = user_message.strip()
         if not clean_msg:
@@ -161,7 +203,11 @@ class PersonalAssistant:
             intent = prediction["intent"]
             tools_out = self._maybe_run_tools(clean_msg, intent)
             prefs = list_preferences(self.settings.db_path, limit=12)
-            history = get_chat_history(self.settings.db_path, limit=6)
+            history = get_chat_history(
+                self.settings.db_path,
+                limit=self.settings.history_limit,
+                conversation_id=conversation_id,
+            )
 
         ollama_status = self.llm.status(use_cache=True)
         embed_fn = (
@@ -192,6 +238,7 @@ class PersonalAssistant:
             "Eres Nathaly, una asistente personal privada que corre localmente en la PC del usuario. "
             "Responde en español, adaptándote siempre a las preferencias aprendidas del usuario. "
             "Si tienes fragmentos de documentos o notas en el contexto, úsalos y cita el nombre del archivo. "
+            "Sé directa y breve: ve al grano, sin saludos repetidos, avisos ni disculpas innecesarias. "
             "Nunca inventes datos del equipo ni contenidos de archivos que no estén en el contexto.\n\n"
             f"Intención detectada por tu red neuronal: {intent} "
             f"(confianza {prediction['confidence']:.0%})."
@@ -223,7 +270,21 @@ class PersonalAssistant:
         ):
             target_model = ollama_status["models"][0]
 
+        if images and can_use_ollama:
+            vision = [
+                m for m in ollama_status["models"]
+                if any(k in m for k in ("vl", "llava", "vision", "gemma3"))
+            ]
+            if target_model not in vision:
+                if not vision:
+                    raise ValueError(
+                        "Para ver imágenes instala un modelo de visión: ollama pull qwen2.5vl:7b"
+                    )
+                target_model = vision[0]
+            messages[-1]["images"] = images
+
         return {
+            "conversation_id": conversation_id,
             "clean_msg": clean_msg,
             "prediction": prediction,
             "intent": intent,
@@ -235,83 +296,67 @@ class PersonalAssistant:
             "can_use_ollama": can_use_ollama,
         }
 
-    def chat(self, user_message: str, model: str | None = None) -> dict[str, Any]:
-        ctx = self._prepare_turn(user_message, model=model)
-        used_ollama = False
-        if ctx["can_use_ollama"]:
-            try:
-                reply = self.llm.chat(
-                    messages=ctx["messages"],
-                    system_prompt=ctx["system_prompt"],
-                    model=ctx["target_model"],
-                )
-                used_ollama = True
-            except Exception as exc:
-                reply = self._offline_fallback_reply(
-                    ctx["clean_msg"],
-                    ctx["prediction"],
-                    ctx["tools_out"],
-                    ctx["hits"],
-                    error=str(exc),
-                )
-        else:
-            reply = self._offline_fallback_reply(
-                ctx["clean_msg"], ctx["prediction"], ctx["tools_out"], ctx["hits"]
-            )
-
-        with self._state_lock:
-            save_chat_message(
-                self.settings.db_path, "user", ctx["clean_msg"], intent=ctx["intent"]
-            )
-            save_chat_message(
-                self.settings.db_path, "assistant", reply, intent=ctx["intent"]
-            )
-
-        return {
-            "reply": reply,
-            "reply_to": ctx["clean_msg"],
-            "intent": ctx["prediction"],
-            "tools": ctx["tools_out"]["tool_events"],
-            "sources": [h.to_dict() for h in ctx["hits"]],
-            "used_ollama": used_ollama,
-            "model": ctx["target_model"] if used_ollama else "solo-motor-local",
-        }
+    def chat(self, user_message: str, model: str | None = None, **options: Any) -> dict[str, Any]:
+        """Respuesta completa (sin streaming), reutilizando el flujo de chat_stream."""
+        done: dict[str, Any] = {}
+        for event in self.chat_stream(user_message, model=model, **options):
+            if event["type"] == "done":
+                done = event
+        done.pop("type", None)
+        return done
 
     def chat_stream(
-        self, user_message: str, model: str | None = None
+        self,
+        user_message: str,
+        model: str | None = None,
+        conversation_id: int = 1,
+        images: list[str] | None = None,
+        web: bool = False,
     ) -> Iterator[dict[str, Any]]:
         """Genera eventos en streaming (meta -> tokens -> done) sin bloquear el servidor."""
-        ctx = self._prepare_turn(user_message, model=model)
-        meta_payload = {
-            "type": "meta",
-            "reply_to": ctx["clean_msg"],
-            "intent": ctx["prediction"],
-            "tools": ctx["tools_out"]["tool_events"],
-            "sources": [h.to_dict() for h in ctx["hits"]],
-            "used_ollama": ctx["can_use_ollama"],
-            "model": ctx["target_model"] if ctx["can_use_ollama"] else "solo-motor-local",
-        }
-        yield meta_payload
+        ctx = self._prepare_turn(user_message, model, conversation_id, images)
+        events: list[str] = ctx["tools_out"]["tool_events"]
+        sources = [h.to_dict() for h in ctx["hits"]]
+
+        def payload(kind: str, used: bool) -> dict[str, Any]:
+            return {
+                "type": kind,
+                "reply_to": ctx["clean_msg"],
+                "intent": ctx["prediction"],
+                "tools": list(events),
+                "sources": sources,
+                "used_ollama": used,
+                "model": ctx["target_model"] if used else "solo-motor-local",
+            }
+
+        yield payload("meta", ctx["can_use_ollama"])
+
+        already_saved = any("guardada" in e or "existente" in e for e in events)
+
+        def execute(name: str, args: dict[str, Any]) -> str:
+            with self._state_lock:
+                result, label = run_tool(name, args, self.settings.db_path, web)
+            if label:
+                events.append(label)
+            return result
 
         chunks: list[str] = []
         used_ollama = False
         if ctx["can_use_ollama"]:
             try:
-                for token in self.llm.chat_stream(
-                    messages=ctx["messages"],
-                    system_prompt=ctx["system_prompt"],
-                    model=ctx["target_model"],
+                for token in self.llm.chat_with_tools(
+                    ctx["messages"],
+                    ctx["system_prompt"],
+                    ctx["target_model"],
+                    tool_specs(web, already_saved),
+                    execute,
                 ):
                     chunks.append(token)
                     yield {"type": "token", "token": token}
                 used_ollama = True
             except Exception as exc:
                 fallback = self._offline_fallback_reply(
-                    ctx["clean_msg"],
-                    ctx["prediction"],
-                    ctx["tools_out"],
-                    ctx["hits"],
-                    error=str(exc),
+                    ctx["clean_msg"], ctx["prediction"], ctx["tools_out"], ctx["hits"], error=str(exc)
                 )
                 chunks = [fallback]
                 yield {"type": "token", "token": fallback}
@@ -324,23 +369,13 @@ class PersonalAssistant:
 
         full_reply = "".join(chunks).strip()
         with self._state_lock:
-            save_chat_message(
-                self.settings.db_path, "user", ctx["clean_msg"], intent=ctx["intent"]
-            )
-            save_chat_message(
-                self.settings.db_path, "assistant", full_reply, intent=ctx["intent"]
-            )
+            for role, text in (("user", ctx["clean_msg"]), ("assistant", full_reply)):
+                save_chat_message(
+                    self.settings.db_path, role, text,
+                    intent=ctx["intent"], conversation_id=ctx["conversation_id"],
+                )
 
-        yield {
-            "type": "done",
-            "reply": full_reply,
-            "reply_to": ctx["clean_msg"],
-            "intent": ctx["prediction"],
-            "tools": ctx["tools_out"]["tool_events"],
-            "sources": [h.to_dict() for h in ctx["hits"]],
-            "used_ollama": used_ollama,
-            "model": ctx["target_model"] if used_ollama else "solo-motor-local",
-        }
+        yield {**payload("done", used_ollama), "reply": full_reply}
 
     def retrain_from_usage(self, epochs: int = 100) -> dict[str, Any]:
         """Reentrena la red neuronal interna con todos los ejemplos acumulados."""

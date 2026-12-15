@@ -19,11 +19,13 @@ class OllamaClient:
         model: str = "qwen2.5:7b",
         embed_model: str = "nomic-embed-text",
         timeout: float = 120.0,
+        num_ctx: int = 8192,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.embed_model = embed_model
         self.timeout = timeout
+        self.num_ctx = num_ctx
         self._status_cache: tuple[float, dict[str, Any]] | None = None
 
     def status(self, use_cache: bool = False) -> dict[str, Any]:
@@ -84,10 +86,10 @@ class OllamaClient:
             "model": model or self.model,
             "messages": payload_messages,
             "stream": stream,
-            "keep_alive": "15m",
+            "keep_alive": "30m",
             "options": {
                 "temperature": temperature,
-                "num_ctx": 4096,
+                "num_ctx": self.num_ctx,
             },
         }
 
@@ -141,6 +143,68 @@ class OllamaClient:
                         yield token
                     if chunk.get("done"):
                         break
+
+    def warm_up(self) -> None:
+        """Carga el modelo en memoria para que la primera respuesta no tarde tanto."""
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                client.post(
+                    f"{self.base_url}/api/generate",
+                    json={
+                        "model": self.model,
+                        "keep_alive": "30m",
+                        "options": {"num_ctx": self.num_ctx},
+                    },
+                )
+        except httpx.HTTPError:
+            pass
+
+    def chat_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        system_prompt: str,
+        model: str,
+        tools: list[dict[str, Any]],
+        execute: Any,
+        rounds: int = 4,
+    ) -> Iterator[str]:
+        """Como chat_stream, pero ejecuta las herramientas que pida el modelo."""
+        history = list(messages)
+        use_tools = bool(tools)
+        with httpx.Client(timeout=self.timeout) as client:
+            for turn in range(rounds):
+                payload = self._build_chat_payload(history, system_prompt, model, 0.4, True)
+                if use_tools and turn < rounds - 1:
+                    payload["tools"] = tools
+                content, calls, unsupported = "", [], False
+                with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as resp:
+                    if resp.status_code == 400 and "tools" in payload:
+                        unsupported = True  # este modelo no admite herramientas
+                    else:
+                        resp.raise_for_status()
+                        for line in resp.iter_lines():
+                            if not line:
+                                continue
+                            chunk = json.loads(line)
+                            if chunk.get("error"):
+                                raise RuntimeError(chunk["error"])
+                            message = chunk.get("message", {})
+                            calls += message.get("tool_calls") or []
+                            if message.get("content"):
+                                content += message["content"]
+                                yield message["content"]
+                            if chunk.get("done"):
+                                break
+                if unsupported:
+                    use_tools = False
+                    continue
+                if not calls:
+                    return
+                history.append({"role": "assistant", "content": content, "tool_calls": calls})
+                for call in calls:
+                    fn = call.get("function", {})
+                    result = execute(fn.get("name", ""), fn.get("arguments") or {})
+                    history.append({"role": "tool", "tool_name": fn.get("name", ""), "content": result})
 
     def embed(self, text: str) -> list[float] | None:
         """Obtiene vector de embedding desde Ollama si el modelo de embeddings existe."""
