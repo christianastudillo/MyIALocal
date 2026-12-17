@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import secrets
+import time
 import re
 import threading
 from collections.abc import Iterator
 from typing import Any
 
+from .operation_ledger import OperationLedger
 from .config import Settings
 from .dates import parse_when
 from .llm import OllamaClient
@@ -19,7 +22,7 @@ from .neural_net import (
 )
 from .rag import index_directory, list_documents, search_documents
 from .tasks import add_task, weekly_summary
-from .toolbox import run_tool, tool_specs
+from .toolbox import run_tool, tool_specs, ToolPermissions
 from .tools import (
     get_chat_history,
     get_system_info,
@@ -77,6 +80,9 @@ class PersonalAssistant:
             num_ctx=self.settings.num_ctx,
         )
         self._state_lock = threading.Lock()
+        self._approval_lock = threading.Lock()
+        self._pending_actions: dict[str, dict[str, Any]] = {}
+        self.operation_ledger = OperationLedger(self.settings.db_path)
 
     def _embed_if_ready(self, ollama_status: dict[str, Any] | None = None) -> Any | None:
         status = ollama_status or self.llm.status(use_cache=True)
@@ -105,53 +111,13 @@ class PersonalAssistant:
         tool_events: list[str] = []
         extra_context: list[str] = []
 
-        learned_pref = self._maybe_learn_preference(message)
-        if learned_pref:
-            tool_events.append("Preferencia aprendida")
-            extra_context.append(f"Nueva preferencia guardada del usuario: {learned_pref}")
-
         norm = normalize_text(message)
-        task_match = _ADD_TASK_RE.match(message.strip())
-        title, due, urgent = "", None, False
-        if task_match:
-            urgent = bool(task_match["u1"] or task_match["u2"])
-            title, due = parse_when(task_match["title"])
-        elif remind := re.match(r"^recu[eé]rdame\s+(.+)$", message.strip(), re.IGNORECASE):
-            title, due = parse_when(remind[1])
-            if not due:
-                title = ""  # sin fecha se guarda como nota, igual que antes
-        if title:
-            task, created = add_task(
-                self.settings.db_path,
-                title,
-                priority="alta" if urgent else "media",
-                due=due,
-            )
-            label = "Tarea guardada" if created else "Tarea ya existente"
-            tool_events.append(f"{label} (#{task['id']})")
-            extra_context.append(f"{label}: {task['title']}")
         if _ASKS_TASKS_RE.search(norm):
             extra_context.append(
                 "Tareas del usuario (fecha actual "
                 f"{get_system_info(self.settings)['datetime']}):\n"
                 f"{weekly_summary(self.settings.db_path)}"
             )
-
-        save_match = _SAVE_NOTE_PREFIX.match(norm)
-        if not title and (save_match or (
-            intent == "nota_personal"
-            and any(w in norm for w in ("guarda", "anota", "apunta", "recuerdame"))
-            and not any(w in norm for w in ("cuales", "lista", "muestra", "tengo", "busca"))
-        )):
-            raw_match = re.match(
-                r"^(?:gu[aá]rda(?:me)?\s+(?:una\s+)?nota(?:\s+que\s+diga)?|anota(?:\s+que)?|apunta(?:\s+que)?|recu[eé]rdame(?:\s+que)?)\s*[:\-]?\s*(.+)$",
-                message.strip(),
-                re.IGNORECASE,
-            )
-            note_text = raw_match.group(1).strip() if raw_match else message.strip()
-            saved = save_note(self.settings.db_path, note_text)
-            tool_events.append(f"Nota guardada (#{saved['id']})")
-            extra_context.append(f"Nota recién guardada: {saved['content']}")
 
         if intent == "nota_personal" or "nota" in norm or "recordatorio" in norm:
             notes = search_notes(self.settings.db_path, message, limit=6)
@@ -187,6 +153,79 @@ class PersonalAssistant:
             "extra_context": extra_context,
         }
 
+    def _offline_write_actions(self, message: str, intent: str) -> dict[str, Any]:
+        """Fallback local solo cuando Ollama no está disponible."""
+        tool_events: list[str] = []
+        extra_context: list[str] = []
+        norm = normalize_text(message)
+        task_match = _ADD_TASK_RE.match(message.strip())
+        title, due, urgent = "", None, False
+        if task_match:
+            urgent = bool(task_match["u1"] or task_match["u2"])
+            title, due = parse_when(task_match["title"])
+        elif remind := re.match(r"^recu[eé]rdame\s+(.+)$", message.strip(), re.IGNORECASE):
+            title, due = parse_when(remind[1])
+            if not due:
+                title = ""  # sin fecha se guarda como nota, igual que antes
+        if title:
+            task, created = add_task(
+                self.settings.db_path,
+                title,
+                priority="alta" if urgent else "media",
+                due=due,
+            )
+            label = "Tarea guardada" if created else "Tarea ya existente"
+            tool_events.append(f"{label} (#{task['id']})")
+            extra_context.append(f"{label}: {task['title']}")
+        save_match = _SAVE_NOTE_PREFIX.match(norm)
+        if not title and (save_match or (
+            intent == "nota_personal"
+            and any(w in norm for w in ("guarda", "anota", "apunta", "recuerdame"))
+            and not any(w in norm for w in ("cuales", "lista", "muestra", "tengo", "busca"))
+        )):
+            raw_match = re.match(
+                r"^(?:gu[aá]rda(?:me)?\s+(?:una\s+)?nota(?:\s+que\s+diga)?|anota(?:\s+que)?|apunta(?:\s+que)?|recu[eé]rdame(?:\s+que)?)\s*[:\-]?\s*(.+)$",
+                message.strip(),
+                re.IGNORECASE,
+            )
+            note_text = raw_match.group(1).strip() if raw_match else message.strip()
+            saved = save_note(self.settings.db_path, note_text)
+            tool_events.append(f"Nota guardada (#{saved['id']})")
+            extra_context.append(f"Nota recién guardada: {saved['content']}")
+
+        return {"tool_events": tool_events, "extra_context": extra_context}
+
+    def request_tool_approval(self, name: str, args: dict[str, Any], *, web: bool = False) -> dict[str, Any]:
+        """Valida y guarda una propuesta persistente sin ejecutarla."""
+        from .toolbox import _validate
+        validated = _validate(name, args)
+        return self.operation_ledger.propose(name, validated)
+
+    def list_pending_approvals(self) -> list[dict[str, Any]]:
+        return self.operation_ledger.pending()
+
+    def list_operation_history(self, limit: int = 50) -> list[dict[str, Any]]:
+        return self.operation_ledger.history(limit)
+
+    def decide_tool_approval(self, approval_id: str, approve: bool) -> dict[str, Any]:
+        claim = self.operation_ledger.decide(approval_id, approve)
+        if claim['status'] != 'claimed':
+            if claim.get('already_processed'):
+                return {'status': 'already_processed', 'previous_status': claim['status'],
+                        'result': 'Esta autorización ya fue procesada; no se ejecutó de nuevo.'}
+            return claim
+        try:
+            with self._state_lock:
+                result, label = run_tool(claim['tool'], claim['arguments'], self.settings.db_path,
+                                         False, permissions=ToolPermissions(allow_writes=True, allow_web=False))
+        except Exception as exc:
+            # No reintentar automáticamente: la escritura podría haberse completado.
+            self.operation_ledger.finish(approval_id, 'Resultado incierto: revisar manualmente', '', failed=True)
+            return {'status': 'failed', 'result': 'Resultado incierto; revisa las tareas o notas antes de volver a intentar.'}
+        self.operation_ledger.finish(approval_id, result, label, failed=not bool(label))
+        return {'status': 'completed' if label else 'failed', 'result': result,
+                'tool': claim['tool'], 'label': label}
+
     def _prepare_turn(
         self,
         user_message: str,
@@ -201,7 +240,11 @@ class PersonalAssistant:
         with self._state_lock:
             prediction = self.classifier.predict(clean_msg)
             intent = prediction["intent"]
+            learned_pref = self._maybe_learn_preference(clean_msg)
             tools_out = self._maybe_run_tools(clean_msg, intent)
+            if learned_pref:
+                tools_out["tool_events"].append("Preferencia aprendida")
+                tools_out["extra_context"].append(f"Nueva preferencia guardada del usuario: {learned_pref}")
             prefs = list_preferences(self.settings.db_path, limit=12)
             history = get_chat_history(
                 self.settings.db_path,
@@ -333,9 +376,28 @@ class PersonalAssistant:
 
         already_saved = any("guardada" in e or "existente" in e for e in events)
 
+        write_tools = {"crear_tarea", "guardar_nota", "completar_tarea"}
+        seen_writes: dict[str, str] = {}
+        pending: list[dict[str, Any]] = []
+
         def execute(name: str, args: dict[str, Any]) -> str:
+            if name in write_tools:
+                key = json.dumps([name, args], sort_keys=True, ensure_ascii=False, default=str)
+                if key in seen_writes:
+                    return seen_writes[key]
+                try:
+                    approval = self.request_tool_approval(name, args)
+                except (ValueError, TypeError) as exc:
+                    return f"Acción rechazada: {exc}"
+                pending.append(approval)
+                result = (f"ACCIÓN PENDIENTE DE CONFIRMACIÓN. ID: {approval['approval_id']}. "
+                          "No se ha ejecutado. No afirmes que se completó.")
+                seen_writes[key] = result
+                events.append(f"Confirmación requerida: {name}")
+                return result
             with self._state_lock:
-                result, label = run_tool(name, args, self.settings.db_path, web)
+                result, label = run_tool(name, args, self.settings.db_path, web,
+                    permissions=ToolPermissions(allow_writes=False, allow_web=web))
             if label:
                 events.append(label)
             return result
@@ -362,7 +424,7 @@ class PersonalAssistant:
                 yield {"type": "token", "token": fallback}
         else:
             fallback = self._offline_fallback_reply(
-                ctx["clean_msg"], ctx["prediction"], ctx["tools_out"], ctx["hits"]
+                ctx["clean_msg"], ctx["prediction"], ctx["tools_out"], ctx["hits"], allow_writes=False
             )
             chunks = [fallback]
             yield {"type": "token", "token": fallback}
@@ -375,7 +437,8 @@ class PersonalAssistant:
                     intent=ctx["intent"], conversation_id=ctx["conversation_id"],
                 )
 
-        yield {**payload("done", used_ollama), "reply": full_reply}
+        yield {**payload("done", used_ollama), "reply": full_reply,
+               "pending_approvals": pending}
 
     def retrain_from_usage(self, epochs: int = 100) -> dict[str, Any]:
         """Reentrena la red neuronal interna con todos los ejemplos acumulados."""
@@ -453,7 +516,13 @@ class PersonalAssistant:
         tools_out: dict[str, Any],
         hits: list[Any],
         error: str | None = None,
+        allow_writes: bool = False,
     ) -> str:
+        if allow_writes:
+            with self._state_lock:
+                offline = self._offline_write_actions(message, prediction["intent"])
+            tools_out["tool_events"].extend(offline["tool_events"])
+            tools_out["extra_context"].extend(offline["extra_context"])
         parts: list[str] = [
             f"**Red neuronal de Nathaly:** intención `{prediction['intent']}` "
             f"(confianza {prediction['confidence']:.0%})."

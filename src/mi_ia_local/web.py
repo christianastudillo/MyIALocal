@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from .nathaly_auth import install_auth
 from pydantic import BaseModel, Field
 
 from .agent import PersonalAssistant
@@ -61,6 +62,11 @@ class ChatRequest(BaseModel):
     conversation_id: int = 1
     images: list[str] = Field(default_factory=list, max_length=3)
     web: bool = False
+
+
+class ApprovalDecision(BaseModel):
+    approval_id: str = Field(..., min_length=20, max_length=128)
+    approve: bool
 
 
 class StudyRequest(BaseModel):
@@ -146,40 +152,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed)
     password = os.environ.get("NATHALY_PASSWORD", "")
 
-    @app.middleware("http")
-    async def protect(request: Request, call_next):
-        # Otra página web no puede enviar cambios a Nathaly desde tu navegador.
-        origin = request.headers.get("origin")
-        if (
-            request.method not in ("GET", "HEAD", "OPTIONS")
-            and origin
-            and urlsplit(origin).netloc != request.headers.get("host")
-        ):
-            return Response("Origen no permitido.", status_code=403)
-        if password:
-            try:
-                kind, _, value = request.headers.get("authorization", "").partition(" ")
-                given = base64.b64decode(value).decode("utf-8").partition(":")[2]
-                ok = kind.lower() == "basic" and secrets.compare_digest(
-                    given.encode(), password.encode()
-                )
-            except ValueError:
-                ok = False
-            if not ok:
-                return Response(
-                    "Contraseña requerida.",
-                    status_code=401,
-                    headers={"WWW-Authenticate": 'Basic realm="Nathaly", charset="UTF-8"'},
-                )
-        return await call_next(request)
-
     static_html = Path(__file__).resolve().parent / "static" / "index.html"
 
     @app.get("/", response_class=HTMLResponse)
     def home() -> str:
         if not static_html.exists():
             raise HTTPException(status_code=404, detail="Interfaz web no encontrada.")
-        return static_html.read_text(encoding="utf-8")
+        html = static_html.read_text(encoding="utf-8")
+        script = ('<script src="/nathaly-approvals.js" defer></script>'
+                  '<script src="/nathaly-audit.js" defer></script>')
+        return html.replace("</body>", script + "</body>") if "</body>" in html else html + script
+
+    @app.get("/nathaly-approvals.js")
+    def approval_panel_script() -> Response:
+        path = Path(__file__).resolve().parent / "static" / "approval_panel.js"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Panel de seguridad no instalado.")
+        return Response(path.read_text(encoding="utf-8"), media_type="text/javascript",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.get("/api/status")
     def status() -> dict[str, Any]:
@@ -221,6 +211,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield json.dumps({"type": "error", "error": str(exc)}, ensure_ascii=False) + "\n"
 
         return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+    @app.get("/nathaly-audit.js")
+    def audit_panel_script() -> Response:
+        path = Path(__file__).resolve().parent / "static" / "audit_panel.js"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Panel de auditoría no instalado.")
+        return Response(path.read_text(encoding="utf-8"), media_type="text/javascript",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+    @app.get("/api/tools/history")
+    def tool_operation_history(limit: int = 50) -> dict[str, Any]:
+        if not password:
+            raise HTTPException(status_code=403, detail="Configura NATHALY_PASSWORD.")
+        return {"operations": assistant.list_operation_history(limit)}
+
+    @app.get("/api/tools/pending")
+    def pending_tool_approvals() -> dict[str, Any]:
+        if not password:
+            raise HTTPException(status_code=403, detail="Configura NATHALY_PASSWORD.")
+        return {"pending_approvals": assistant.list_pending_approvals()}
+
+    @app.post("/api/tools/approval")
+    def decide_tool_approval(req: ApprovalDecision, request: Request) -> dict[str, Any]:
+        if request.headers.get("X-Nathaly-Approval") != "1":
+            raise HTTPException(status_code=403, detail="Falta encabezado de confirmación.")
+        if not password:
+            raise HTTPException(status_code=403, detail="Configura NATHALY_PASSWORD para aprobar acciones.")
+        result = assistant.decide_tool_approval(req.approval_id, req.approve)
+        if result["status"] == "expired_or_unknown":
+            raise HTTPException(status_code=404, detail="Autorización desconocida o caducada.")
+        return result
 
     @app.get("/api/history")
     def history(limit: int = 30, conversation_id: int = 1) -> dict[str, Any]:
@@ -447,6 +468,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             tmp_path.unlink(missing_ok=True)
 
+    install_auth(app)
     return app
 
 

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, initial-scale=1.0" />
   <title>Nathaly — AI Local</title>
   <style>
     :root {
@@ -748,10 +748,183 @@
       #lock-hint { display: none; }
       .composer-hint { justify-content: flex-end; }
     }
-  </style>
+  
+/* Nathaly UI 1.2: refinamiento, conserva tema cyan original. */
+:root { --ease-n: cubic-bezier(.22,1,.36,1); }
+header { transition: border-color .4s var(--ease-n), box-shadow .4s var(--ease-n); }
+header:hover { border-color:var(--border-strong); }
+.nav-btn, .card, .chip-btn, .hud-btn, .composer-box, .icon-btn { transition: transform .28s var(--ease-n), border-color .28s ease, background .28s ease, box-shadow .28s ease, opacity .28s ease; }
+.nav-btn:hover, .chip-btn:hover:not(:disabled), .hud-btn:hover { transform:translateY(-2px); }
+.card { animation:n-card-in .55s var(--ease-n) both; }
+.card:hover { border-color:rgba(56,217,255,.27); }
+@keyframes n-card-in { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+.tab-panel.active { animation:n-panel-in .38s var(--ease-n) both; }
+@keyframes n-panel-in { from {opacity:0;transform:translateY(7px)} to {opacity:1;transform:translateY(0)} }
+.msg-wrap { animation:n-msg-in .38s var(--ease-n) both; }
+@keyframes n-msg-in {from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.composer-box:focus-within { transform:translateY(-2px); }
+button:active:not(:disabled) { transform:scale(.97); }
+#nathaly-entry { position:fixed;inset:0;z-index:2147482000;background:radial-gradient(ellipse at 50% 38%,#09263a 0%,#02050a 70%);display:grid;place-items:center;overflow:auto;padding:24px;transition:opacity .8s var(--ease-n),visibility .8s; }
+#nathaly-entry[hidden] { display:none; }
+#nathaly-entry.n-exit { opacity:0;visibility:hidden;pointer-events:none; }
+.n-entry-inner { width:min(390px,100%);text-align:center;animation:n-entry-in .9s var(--ease-n) both; }
+@keyframes n-entry-in {from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+.n-entry-core { width:142px;height:142px;position:relative;margin:0 auto 34px;display:grid;place-items:center; }
+.n-entry-core::before,.n-entry-core::after {content:'';position:absolute;inset:6px;border:1px solid rgba(56,217,255,.5);border-radius:50%;border-left-color:transparent;border-right-color:transparent;animation:n-core-spin 13s linear infinite; }
+.n-entry-core::after {inset:22px;border-color:rgba(124,232,255,.28);border-top-color:var(--cyan);border-bottom-color:var(--cyan);animation-direction:reverse;animation-duration:8s;}
+.n-entry-core span { width:62px;height:62px;border-radius:50%;background:radial-gradient(circle,#38d9ff55 0%,#051322 70%);box-shadow:0 0 50px #38d9ff35;display:grid;place-items:center;color:var(--cyan-bright);font-size:13px;letter-spacing:.15em;font-weight:600; }
+@keyframes n-core-spin {to{transform:rotate(360deg)}}
+.n-entry-kicker {font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--cyan);margin-bottom:14px;}
+.n-entry-inner h1 {font-size:clamp(30px,6vw,42px);font-weight:500;letter-spacing:.17em;margin:0 0 10px;color:var(--text);}
+.n-entry-inner p {font-size:13px;color:var(--muted);line-height:1.7;margin:0 0 32px;}
+.n-entry-button {background:transparent;border:1px solid var(--border-strong);border-radius:999px;color:var(--cyan-bright);font:500 13px inherit;padding:14px 28px;cursor:pointer;min-height:48px;letter-spacing:.04em;transition:background .25s,border-color .25s,transform .25s;}
+.n-entry-button:hover {background:var(--cyan-soft);transform:translateY(-2px);}
+.n-entry-button:focus-visible {outline:2px solid var(--cyan);outline-offset:4px;}
+.n-entry-message {min-height:20px;margin-top:16px;color:var(--muted);font-size:12px;}
+.n-entry-progress {height:1px;width:0;background:var(--cyan);margin:25px auto 0;box-shadow:0 0 12px var(--cyan);transition:width 1s var(--ease-n);}
+#nathaly-entry.n-welcome .n-entry-progress {width:100%;}
+#nathaly-entry.n-welcome .n-entry-core {animation:n-core-ready 1.3s ease both;}
+@keyframes n-core-ready {50%{filter:brightness(1.8);transform:scale(1.06)}}
+@media(max-width:680px){header{gap:6px}.nav-btn{padding:7px 10px}.composer-outer{padding:8px 10px 12px}.card{border-radius:20px}}
+@media(prefers-reduced-motion:reduce){.n-entry-inner,.n-entry-core,.n-entry-core::before,.n-entry-core::after,.tab-panel.active,.card,.msg-wrap{animation:none!important}#nathaly-entry,.n-entry-progress{transition:none!important}}
+
+
+/* Diseño de acceso editorial, coherente con el tema existente */
+#nathaly-entry .n-entry-inner {width:min(410px,100%)}
+#nathaly-entry .n-entry-core {width:108px;height:108px;margin-bottom:27px}
+#nathaly-entry .n-entry-core span {width:46px;height:46px;font-size:12px}
+#nathaly-entry .n-entry-kicker {font-size:9px;letter-spacing:.22em;color:var(--muted)}
+#nathaly-entry h1 {font-size:36px;letter-spacing:.2em;font-weight:500}
+#nathaly-entry #n-entry-subtitle {margin-bottom:27px}
+#n-login-form {display:flex;flex-direction:column;gap:9px;text-align:left}
+#n-login-form[hidden]{display:none}
+#nathaly-entry .n-field-label{color:var(--muted);font-size:11px;letter-spacing:.08em;margin-top:7px}
+#n-login-form input {width:100%;border:1px solid var(--border);border-radius:9px;background:rgba(8,23,37,.9);padding:14px 15px;color:var(--text);font:14px system-ui;outline:none;transition:border-color .25s,box-shadow .25s}
+#n-login-form input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px var(--cyan-soft)}
+#n-login-form .n-pass-row{display:flex;position:relative}
+#n-login-form .n-pass-row input{padding-right:82px}
+#n-login-form #n-reveal{position:absolute;right:7px;top:7px;bottom:7px;border:0;background:transparent;color:var(--muted);padding:0 9px;cursor:pointer;font:12px system-ui}
+#n-login-form .n-entry-button{margin-top:14px;width:100%;background:rgba(56,217,255,.09);border-radius:9px;text-align:center}
+#n-login-form .n-entry-button:disabled{opacity:.5;cursor:wait}
+#nathaly-entry .n-entry-foot{font-size:9px;letter-spacing:.14em;margin:25px 0 0;color:var(--muted)}
+#nathaly-entry .n-entry-foot span{padding:0 7px}
+body .card{box-shadow:none!important} body .nav-btn{letter-spacing:.015em} body .tab-panel{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+
+/* Nathaly: diseño de interfaz 2026. Solo presentación; conserva IDs y eventos. */
+:root {
+  --bg:#070c13; --bg-glow:#070c13; --surface:#101b27; --surface-2:#142332;
+  --border:#263b4b; --border-strong:#3b6170; --text:#eaf3f7;
+  --muted:#a0b5c2; --cyan:#42c6dd; --cyan-bright:#78d7e7;
+  --cyan-soft:rgba(66,198,221,.10); --ok:#40cba5;
+}
+html {color-scheme:dark}
+body {background:var(--bg)!important; font-size:14px;}
+header {height:auto; min-height:66px; margin:0!important; border-radius:0!important;
+  padding:10px clamp(14px,2.5vw,36px)!important; background:#0c1520!important;
+  border:0!important; border-bottom:1px solid var(--border)!important;
+  box-shadow:none!important; backdrop-filter:none!important; flex-wrap:wrap;}
+header:hover {border-color:var(--border)!important}
+.brand {gap:11px; letter-spacing:.015em; font-size:14px}
+.brand-mark {width:30px;height:30px;border-radius:9px;box-shadow:none!important;background:#132936}
+.status-dot,.status-dot.ok {box-shadow:none!important}
+.status-chip {font-size:12px;color:var(--muted)}
+nav {background:transparent;border:0;border-radius:10px;gap:3px;padding:0;max-width:100%}
+.nav-btn {border-radius:8px;padding:10px 13px;font-size:13px;min-height:40px}
+.nav-btn.active {background:#1b3442;color:#9ce9f2;box-shadow:none!important}
+.nav-btn:hover:not(.active) {background:#172634;color:var(--text)}
+main,.tab-panel {min-height:0}
+.container {max-width:960px}
+.scroll-area {padding:24px clamp(16px,4vw,42px) 26px;scrollbar-color:#334b5a transparent}
+#chat-scroll {display:flex;flex-direction:column;scroll-padding-bottom:20px}
+#chat-log {width:100%;margin-top:auto;min-height:min-content;gap:24px;padding-top:20px;padding-bottom:12px}
+.msg {font-size:14px;line-height:1.65}
+.msg.user {background:#193040;border:1px solid #315163;border-radius:13px 13px 4px 13px;padding:12px 16px;max-width:min(78%,650px);box-shadow:none!important}
+.msg.assistant {padding:3px 0;max-width:100%;background:transparent!important;border:0!important;box-shadow:none!important}
+.msg-wrap {gap:9px}
+.msg-meta {gap:8px}
+.composer-outer {position:relative!important;bottom:auto!important;left:auto!important;right:auto!important;
+  padding:12px clamp(16px,4vw,42px) 16px!important; background:#0b141e!important;
+  border-top:1px solid var(--border);box-shadow:none!important;backdrop-filter:none!important;}
+.composer-outer .container {max-width:960px!important}
+.composer-box {min-height:58px;border:1px solid #365263!important;border-radius:14px!important;
+  background:#111f2c!important;padding:7px 9px 7px 18px!important;box-shadow:none!important;
+  gap:5px;display:flex;align-items:center}
+.composer-box:focus-within {border-color:var(--cyan)!important;box-shadow:0 0 0 2px rgba(66,198,221,.12)!important}
+.composer-box input {min-width:70px;font-size:14px;color:var(--text)}
+.composer-box input::placeholder {color:#94aab9}
+.composer-hint {padding:10px 3px 0;gap:8px!important;justify-content:flex-start;align-items:center}
+#model-select {margin-left:auto;max-width:220px}
+#conv-select {max-width:180px}
+button,.nav-btn,.icon-btn,.chip-btn,.hud-btn,.pill-select,a.chip-btn {font-family:inherit;
+  transition:background-color .14s ease,color .14s ease,border-color .14s ease,opacity .14s ease,transform .12s ease!important;
+  box-shadow:none!important;text-shadow:none!important;}
+button:not(:disabled),a.chip-btn {cursor:pointer}
+button.primary {background:#45c6dd!important;color:#04141c!important;border:1px solid #45c6dd!important;
+  border-radius:10px!important;font-weight:650;min-height:39px;padding:8px 15px;box-shadow:none!important}
+button.primary:hover:not(:disabled) {background:#75dbe9!important;border-color:#75dbe9!important;box-shadow:none!important}
+button.secondary,button.ghost,.icon-btn,.chip-btn,.hud-btn {background:transparent!important;
+  border-color:var(--border)!important;color:#c3d6df!important;box-shadow:none!important}
+button.secondary:hover:not(:disabled),button.ghost:hover:not(:disabled),.icon-btn:hover:not(:disabled),.chip-btn:hover:not(:disabled),.hud-btn:hover:not(:disabled) {background:#1b3040!important;color:#fff!important;border-color:#49697a!important;box-shadow:none!important}
+button:active:not(:disabled),a.chip-btn:active {transform:scale(.97)!important}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible {outline:2px solid #74dce9!important;outline-offset:3px!important}
+button:disabled,button[aria-disabled="true"] {opacity:.43!important;cursor:not-allowed!important;transform:none!important;filter:none!important}
+button[aria-busy="true"] {cursor:progress!important;opacity:.7}
+.pill-select,.field {background:#111f2c!important;color:var(--text)!important;border-color:var(--border)!important;box-shadow:none!important}
+.card {background:#101b27!important;border:1px solid var(--border)!important;box-shadow:none!important;border-radius:14px!important;padding:20px!important}
+.card h3 {letter-spacing:0;text-transform:none}
+.ai-orb,.ai-orb svg {filter:none!important;box-shadow:none!important}
+.dots span {box-shadow:none!important}
+#nathaly-logout {box-shadow:none!important}
+@media(max-width:800px) {
+ header {justify-content:center;gap:8px}
+ .brand {margin-right:auto}
+ nav {width:100%;justify-content:flex-start;overflow-x:auto}
+ .nav-btn {padding:9px 12px;flex-shrink:0}
+ .scroll-area {padding:18px 16px}
+ .composer-outer {padding:10px 12px 14px!important}
+ .composer-hint {justify-content:flex-start!important}
+}
+@media(max-width:480px) {
+ header {padding:9px 12px!important}
+ .brand > span:nth-child(3) {display:inline!important}
+ .status-chip {display:none}
+ .composer-box {flex-wrap:wrap;padding:9px!important;gap:4px}
+ .composer-box input {flex:1 1 100%!important;min-height:36px;padding:4px 8px}
+ .composer-box .ghost {padding:8px 9px!important;min-height:38px}
+ #send-btn {margin-left:auto;min-width:56px}
+ .composer-hint {gap:6px!important}
+ #model-select {margin-left:0;max-width:155px}
+ .msg.user {max-width:90%}
+ .card {padding:16px!important}
+}
+@media(hover:none) {button,.nav-btn,.icon-btn {min-height:40px}}
+@media(prefers-reduced-motion:reduce) {
+ *,*::before,*::after {animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+</style>
 </head>
 <body>
-  <header>
+<div id="nathaly-entry" role="region" aria-label="Acceso a Nathaly">
+ <div class="n-entry-inner">
+  <div class="n-entry-core" aria-hidden="true"><span>N</span></div>
+  <div class="n-entry-kicker">PRIVATE INTELLIGENCE SYSTEM / 01</div>
+  <h1>NATHALY</h1>
+  <p id="n-entry-subtitle">Acceso a tu entorno personal</p>
+  <form id="n-login-form" autocomplete="on">
+   <label class="n-field-label" for="n-username">Usuario</label>
+   <input id="n-username" name="username" type="text" autocomplete="username" required minlength="2" maxlength="64" placeholder="Tu usuario" value="Christian">
+   <label class="n-field-label" for="n-password">Contraseña</label>
+   <div class="n-pass-row"><input id="n-password" name="password" type="password" autocomplete="current-password" required placeholder="Introduce tu contraseña"><button id="n-reveal" type="button" aria-label="Mostrar contraseña">Mostrar</button></div>
+   <button id="n-entry-continue" class="n-entry-button" type="submit">Iniciar sesión <span aria-hidden="true">→</span></button>
+  </form>
+  <div id="n-entry-message" class="n-entry-message" role="status" aria-live="polite"></div>
+  <div class="n-entry-progress" aria-hidden="true"></div>
+  <p class="n-entry-foot">EJECUCIÓN LOCAL <span>·</span> SESIÓN PROTEGIDA</p>
+ </div>
+</div>
+<header>
     <div class="brand">
       <div class="brand-mark">AI</div>
       <span id="status-dot" class="status-dot" title="Estado de Nathaly"></span>
@@ -782,17 +955,17 @@
         <div class="container">
           <div id="composer-box" class="composer-box">
             <input id="chat-input" type="text" placeholder="Escribe a Nathaly..." onkeydown="if(event.key==='Enter') sendChat()" />
-            <button class="ghost" onclick="document.getElementById('image-input').click()" title="Adjuntar imagen" aria-label="Adjuntar imagen">🖼️</button>
+            <button class="ghost" onclick="document.getElementById('image-input').click()" title="Adjuntar imagen" aria-label="Adjuntar imagen">Adjuntar</button>
             <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="attachImage(this)">
-            <button id="web-btn" class="ghost web-toggle" onclick="toggleWeb()" title="Buscar en internet" aria-label="Buscar en internet" aria-pressed="false">🌐</button>
-            <button id="mic-btn" class="ghost" onclick="dictateBrowser()" title="Dictar por voz">🎙️</button>
-            <button id="send-btn" class="primary" onclick="sendChat()">Go</button>
+            <button id="web-btn" class="ghost web-toggle" onclick="toggleWeb()" title="Buscar en internet" aria-label="Buscar en internet" aria-pressed="false">Web</button>
+            <button id="mic-btn" class="ghost" onclick="dictateBrowser()" title="Dictar por voz">Voz</button>
+            <button id="send-btn" class="primary" onclick="sendChat()" aria-label="Enviar mensaje">Enviar</button>
           </div>
           <div class="composer-hint">
             <select id="conv-select" class="pill-select" aria-label="Conversación" onchange="openConversation(Number(this.value))"></select>
             <button class="icon-btn" onclick="newConversation()" title="Nueva conversación">＋</button>
             <button class="icon-btn" onclick="deleteConversation()" title="Borrar conversación">🗑</button>
-            <button class="icon-btn" onclick="toggleSearch()" title="Buscar en chats">🔍</button>
+            <button class="icon-btn" onclick="toggleSearch()" title="Buscar en chats">Buscar</button>
             <span id="lock-hint"></span>
             <select id="model-select" class="pill-select" title="Modelo de lenguaje" aria-label="Modelo de lenguaje" onchange="chooseModel(this.value)">
               <option value="">Modelo automático</option>
@@ -916,7 +1089,7 @@
         <div class="map-hud-top">
           <div class="map-pill-bar">
             <button id="btn-autorotate" class="hud-btn active" onclick="toggleAutoRotate()">↻ Auto-rotar</button>
-            <button class="hud-btn" onclick="triggerFlowWave()">⚡ Simular señal</button>
+            <button class="hud-btn" onclick="triggerFlowWave()"> Simular señal</button>
             <button class="hud-btn" onclick="resetCamera3D()">⌖ Centrar</button>
             <button id="btn-learn-drawer" class="hud-btn" onclick="toggleLearnPanel()">🎓 Aprendizaje</button>
           </div>
@@ -1378,7 +1551,7 @@
         const fd = new FormData();
         fd.append('file', new Blob(parts), 'voz.webm');
         const data = await (await fetch('/api/voice/transcribe', { method: 'POST', body: fd })).json();
-        mic.textContent = '🎙️';
+        mic.textContent = 'Voz';
         if (data.ok) document.getElementById('chat-input').value = data.text;
         else alert(data.error);
       };
@@ -1957,9 +2130,9 @@
       const h = rect.height;
 
       if (w > 0 && h > 0) {
-        if (autoRotate && !isDragging) camYaw += 0.0032;
+        if (autoRotate && !isDragging && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) camYaw += 0.0032;
 
-        if (Math.random() < 0.08) {
+        if (document.getElementById('tab-map').classList.contains('active') && Math.random() < 0.08 && pulses.length < 48) {
           const coreEdges = edges.filter(e => !nodeById[e[0]].isSatellite && !nodeById[e[1]].isSatellite);
           const pick = coreEdges[Math.floor(Math.random() * coreEdges.length)];
           spawnPulse(pick[0], pick[1], 0.014, '#38d9ff', 0);
@@ -2165,5 +2338,44 @@
     checkReminders();
     setInterval(checkReminders, 60000);
   </script>
+
+<script>
+(() => {
+  'use strict';
+  const gate=document.getElementById('nathaly-entry');
+  const form=document.getElementById('n-login-form');
+  const button=document.getElementById('n-entry-continue');
+  const msg=document.getElementById('n-entry-message');
+  const pw=document.getElementById('n-password');
+  document.getElementById('n-reveal').addEventListener('click',e=>{
+    const showing=pw.type==='password';pw.type=showing?'text':'password';e.currentTarget.textContent=showing?'Ocultar':'Mostrar';
+  });
+  async function check(){try{const r=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});if(r.ok){const d=await r.json();welcome(d.username||'Christian');}}catch(e){/* login remains visible */}}
+  function welcome(name){
+    form.hidden=true;gate.classList.add('n-welcome');
+    document.getElementById('n-entry-subtitle').textContent='Bienvenido, '+name+'.';
+    msg.textContent='Sistema preparado. Iniciando entorno…';
+    setTimeout(()=>{gate.classList.add('n-exit');setTimeout(()=>gate.remove(),850)},1050);
+  }
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();button.disabled=true;msg.textContent='Verificando credenciales…';
+    try{
+      const r=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:document.getElementById('n-username').value.trim(),password:pw.value})});
+      if(!r.ok){msg.textContent=r.status===429?'Demasiados intentos. Espera antes de volver a probar.':'Usuario o contraseña incorrectos.';return;}
+      const data=await r.json();pw.value='';welcome(data.username||'Christian');
+    }catch(err){msg.textContent='No se pudo conectar con el servidor local.';}
+    finally{button.disabled=false;}
+  });
+  check();
+  const logout=document.createElement('button');
+  logout.type='button';logout.textContent='Cerrar sesión';logout.id='nathaly-logout';
+  logout.style.cssText='position:fixed;top:12px;right:12px;z-index:1000;background:#0a1d2b;color:#a7d5e8;border:1px solid #24516a;border-radius:8px;padding:8px 12px;cursor:pointer';
+  logout.addEventListener('click',async()=>{
+    const r=await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});
+    if(r.ok)location.reload();
+  });
+  document.body.append(logout);
+})();
+</script>
 </body>
 </html>

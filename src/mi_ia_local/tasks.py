@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,8 @@ _FIELDS = "id, title, project, priority, due, done, completed_at"
 def _connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
-    conn.execute(
+    try:
+        conn.execute(
         """
         CREATE TABLE IF NOT EXISTS tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,7 +30,10 @@ def _connect(db_path: Path) -> sqlite3.Connection:
             completed_at TEXT
         )
         """
-    )
+        )
+    except Exception:
+        conn.close()
+        raise
     return conn
 
 
@@ -40,8 +45,7 @@ def _to_dict(row: tuple[Any, ...]) -> dict[str, Any]:
 
 def list_tasks(db_path: Path) -> list[dict[str, Any]]:
     """Pendientes primero, por prioridad y fecha."""
-    conn = _connect(db_path)
-    with conn:
+    with closing(_connect(db_path)) as conn, conn:
         rows = conn.execute(
             f"""
             SELECT {_FIELDS} FROM tasks
@@ -50,7 +54,6 @@ def list_tasks(db_path: Path) -> list[dict[str, Any]]:
                      due IS NULL, due, id
             """
         ).fetchall()
-    conn.close()
     return [_to_dict(r) for r in rows]
 
 
@@ -81,8 +84,7 @@ def add_task(
         ),
         None,
     )
-    conn = _connect(db_path)
-    with conn:
+    with closing(_connect(db_path)) as conn, conn:
         if existing:
             task_id = existing["id"]
             if priority == "media":
@@ -97,27 +99,22 @@ def add_task(
                 (clean, project, priority, due or None),
             ).lastrowid
         row = conn.execute(f"SELECT {_FIELDS} FROM tasks WHERE id = ?", (task_id,)).fetchone()
-    conn.close()
     return _to_dict(row), existing is None
 
 
 def set_task_done(db_path: Path, task_id: int, done: bool) -> bool:
     stamp = datetime.now().strftime("%Y-%m-%dT%H:%M") if done else None
-    conn = _connect(db_path)
-    with conn:
+    with closing(_connect(db_path)) as conn, conn:
         changed = conn.execute(
             "UPDATE tasks SET done = ?, completed_at = ? WHERE id = ?",
             (int(done), stamp, task_id),
         ).rowcount
-    conn.close()
     return changed > 0
 
 
 def delete_task(db_path: Path, task_id: int) -> bool:
-    conn = _connect(db_path)
-    with conn:
+    with closing(_connect(db_path)) as conn, conn:
         changed = conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,)).rowcount
-    conn.close()
     return changed > 0
 
 

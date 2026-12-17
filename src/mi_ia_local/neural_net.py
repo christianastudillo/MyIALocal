@@ -14,6 +14,31 @@ import torch
 import torch.nn as nn
 
 DEFAULT_SAMPLES: list[tuple[str, str]] = [
+    # gestion_tareas: tareas estructuradas, prioridades y agenda
+    ("crea una tarea para estudiar python mañana", "gestion_tareas"),
+    ("agrega una tarea urgente para entregar el informe", "gestion_tareas"),
+    ("registra como pendiente comprar materiales", "gestion_tareas"),
+    ("programa una tarea para el viernes a las diez", "gestion_tareas"),
+    ("anade a mis tareas revisar el proyecto", "gestion_tareas"),
+    ("lista mis tareas pendientes", "gestion_tareas"),
+    ("muestrame las tareas de hoy", "gestion_tareas"),
+    ("que tareas tengo para mañana", "gestion_tareas"),
+    ("consulta mi agenda semanal", "gestion_tareas"),
+    ("tengo tareas urgentes", "gestion_tareas"),
+    ("cuales son mis prioridades esta semana", "gestion_tareas"),
+    ("muestrame las tareas vencidas", "gestion_tareas"),
+    ("cuantas tareas me quedan por completar", "gestion_tareas"),
+    ("marca la tarea tres como completada", "gestion_tareas"),
+    ("completa la tarea de estudiar redes", "gestion_tareas"),
+    ("terminé mi tarea de matematicas", "gestion_tareas"),
+    ("busca la tarea de pagar internet", "gestion_tareas"),
+    ("cambia la prioridad de mi tarea a alta", "gestion_tareas"),
+    ("pospone la tarea de entregar el trabajo", "gestion_tareas"),
+    ("elimina la tarea numero cinco", "gestion_tareas"),
+    ("ordena mis tareas por fecha", "gestion_tareas"),
+    ("que tengo programado en el calendario", "gestion_tareas"),
+    ("crea un recordatorio con fecha para llamar al medico", "gestion_tareas"),
+    ("revisa mis pendientes del proyecto nathaly", "gestion_tareas"),
     # buscar_documentos
     ("busca en mis documentos sobre el proyecto", "buscar_documentos"),
     ("que dice mi pdf acerca del contrato", "buscar_documentos"),
@@ -342,6 +367,15 @@ class IntentClassifier:
         checkpoint = torch.load(
             self.checkpoint_path, map_location="cpu", weights_only=True
         )
+        expected_classes = sorted({label for _, label in load_samples(self.samples_path)})
+        if sorted(checkpoint["classes"]) != expected_classes:
+            train_intent_model(
+                checkpoint_path=self.checkpoint_path,
+                samples_path=self.samples_path,
+            )
+            checkpoint = torch.load(
+                self.checkpoint_path, map_location="cpu", weights_only=True
+            )
         self._vocab = checkpoint["vocab"]
         self._classes = checkpoint["classes"]
         hidden_dim = int(checkpoint["hidden_dim"])

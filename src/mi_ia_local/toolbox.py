@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +13,53 @@ from .extras import calendar_events, web_search
 from .rag import search_documents
 from .tasks import add_task, set_task_done, weekly_summary
 from .tools import save_note
+
+
+
+@dataclass(frozen=True)
+class ToolPermissions:
+    """Política que debe decidir el backend, no Ollama."""
+    allow_writes: bool = False
+    allow_web: bool = False
+
+_ALLOWED = frozenset({"crear_tarea", "guardar_nota", "listar_tareas", "completar_tarea", "buscar_documentos", "buscar_web"})
+_WRITES = frozenset({"crear_tarea", "guardar_nota", "completar_tarea"})
+_FIELDS = {
+    "crear_tarea": {"titulo", "fecha", "prioridad", "proyecto"},
+    "guardar_nota": {"texto"},
+    "listar_tareas": set(),
+    "completar_tarea": {"id"},
+    "buscar_documentos": {"consulta"},
+    "buscar_web": {"consulta"},
+}
+_REQUIRED = {"crear_tarea": "titulo", "guardar_nota": "texto", "completar_tarea": "id", "buscar_documentos": "consulta", "buscar_web": "consulta"}
+
+def _validate(name: str, args: dict[str, Any]) -> dict[str, str]:
+    if name not in _ALLOWED or not isinstance(args, dict):
+        raise ValueError("Herramienta o argumentos no permitidos")
+    if set(args) - _FIELDS[name]:
+        raise ValueError("Parámetros desconocidos")
+    result: dict[str, str] = {}
+    for key, value in args.items():
+        if not isinstance(value, str):
+            raise ValueError("Los parámetros deben ser texto")
+        value = value.strip()
+        limit = 250 if key in {"titulo", "consulta"} else 2000
+        if len(value) > limit or any(ord(c) < 32 and c not in "\n\t" for c in value):
+            raise ValueError("Parámetro demasiado largo o inválido")
+        result[key] = value
+    if name in _REQUIRED and not result.get(_REQUIRED[name]):
+        raise ValueError("Falta un parámetro obligatorio")
+    if name == "crear_tarea":
+        if result.get("prioridad", "media") not in {"alta", "media", "baja"}:
+            raise ValueError("Prioridad no válida")
+        if len(result.get("proyecto", "")) > 100:
+            raise ValueError("Nombre de proyecto demasiado largo")
+    if name == "completar_tarea":
+        task_id = result["id"].removeprefix("#")
+        if not re.fullmatch(r"[0-9]{1,12}", task_id) or int(task_id) == 0:
+            raise ValueError("Identificador de tarea inválido")
+    return result
 
 
 def _spec(name: str, description: str, required: list[str], **props: str) -> dict[str, Any]:
@@ -22,6 +72,7 @@ def _spec(name: str, description: str, required: list[str], **props: str) -> dic
                 "type": "object",
                 "properties": {k: {"type": "string", "description": v} for k, v in props.items()},
                 "required": required,
+                "additionalProperties": False,
             },
         },
     }
@@ -49,17 +100,30 @@ def tool_specs(web: bool, already_saved: bool) -> list[dict[str, Any]]:
     return specs
 
 
-def run_tool(name: str, args: dict[str, Any], db_path: Path, web: bool) -> tuple[str, str]:
+def run_tool(name: str, args: dict[str, Any], db_path: Path, web: bool, *, permissions: ToolPermissions | None = None) -> tuple[str, str]:
     """Ejecuta una herramienta. Devuelve (resultado para el modelo, etiqueta visible)."""
 
+    policy = permissions or ToolPermissions(allow_writes=True, allow_web=web)
+    if name not in _ALLOWED or (name in _WRITES and not policy.allow_writes):
+        return "Herramienta no autorizada", ""
+    if name == "buscar_web" and (not web or not policy.allow_web):
+        return "Acceso web no autorizado", ""
+    try:
+        validated = _validate(name, args)
+    except (ValueError, TypeError) as exc:
+        return f"No se pudo: {exc}", ""
+
     def arg(key: str) -> str:
-        return str(args.get(key) or "").strip()
+        return validated.get(key, "")
 
     try:
         if name == "crear_tarea":
             _, due = parse_when(arg("fecha"))
             if arg("fecha") and not due:
-                due = arg("fecha")  # quizá ya viene en formato ISO
+                try:
+                    due = datetime.fromisoformat(arg("fecha")).isoformat(timespec="minutes")
+                except ValueError as exc:
+                    raise ValueError("Fecha no reconocida") from exc
             priority = arg("prioridad") if arg("prioridad") in ("alta", "media", "baja") else "media"
             task, created = add_task(db_path, arg("titulo"), arg("proyecto"), priority, due or None)
             label = f"{'Tarea guardada' if created else 'Tarea ya existente'} (#{task['id']})"
